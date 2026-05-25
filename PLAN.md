@@ -191,9 +191,9 @@ PLC_IP=192.168.2.10 python3 scripts/01_recon.py
 
 ---
 
-## Lab Inventory (LabShock Scenarios)
+## Lab Scenario Inventory
 
-The following LabShock scenario IDs are available for building future lab phases:
+Planned scenarios for future lab phases:
 
 | # | Scenario Name                 | Protocols                | Key Devices              |
 |---|-------------------------------|--------------------------|--------------------------|

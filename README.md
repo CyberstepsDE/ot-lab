@@ -73,7 +73,7 @@ OT-Lab/
 ├── labs/
 │   └── pump-station/       # Phase 1 — Pump station with Modbus TCP
 │       ├── docker-compose.yml
-│       ├── plc/            # OpenPLC image (LabShock base + pump program)
+│       ├── plc/            # OpenPLC image + pump program
 │       └── hmi/            # FUXA SCADA image (pre-configured dashboard)
 ├── attacker/               # Shared attacker image + all attack scripts
 │   ├── Dockerfile
