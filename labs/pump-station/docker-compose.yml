@@ -48,6 +48,8 @@ services:
     networks:
       ot_network:
         ipv4_address: 192.168.2.10
+    ports:
+      - "8080:8080"   # OpenPLC Web IDE
     restart: unless-stopped
 
   hmi:
