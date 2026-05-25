@@ -1,27 +1,19 @@
 FROM python:3.11-slim
 
-# System tools for network attacks and traffic capture
-RUN apt-get update && apt-get install -y --no-install-recommends \
-    tcpdump \
-    nmap \
-    netcat-openbsd \
-    iputils-ping \
-    iproute2 \
-    iptables \
-    net-tools \
-    curl \
-    wget \
-    dsniff \
-    arping \
-    procps \
+RUN apt-get update -q && \
+    apt-get install -y -q \
+        nmap netcat-openbsd tcpdump \
+        net-tools iproute2 arp-scan \
+        curl wget iputils-ping \
+        libpcap-dev gcc \
     && rm -rf /var/lib/apt/lists/*
 
-WORKDIR /attacks
+RUN pip3 install --no-cache-dir \
+    pymodbus==3.6.9 \
+    scapy \
+    colorama
 
-COPY requirements.txt .
-RUN pip install --no-cache-dir -r requirements.txt
+WORKDIR /attacker
+COPY scripts/ /attacker/scripts/
 
-COPY scripts/ /attacks/scripts/
-RUN chmod +x /attacks/scripts/*.py 2>/dev/null || true
-
-CMD ["/bin/bash", "-c", "cat /attacks/scripts/BANNER && exec bash"]
+CMD ["/bin/bash"]

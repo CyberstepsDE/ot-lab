@@ -1,0 +1,86 @@
+# Oil & Gas Pump Station ICS Lab — Phase 1
+#
+# Network topology:
+#   ot_network       192.168.2.0/24  — OT field devices (PLC)
+#   scada_network    192.168.3.0/24  — SCADA / HMI
+#   attacker_network 192.168.5.0/24  — Pentest workstation
+#
+# Services:
+#   plc       192.168.2.10  — OpenPLC (Modbus TCP :502, Web UI :8080)
+#   hmi       192.168.3.20  — FUXA SCADA (Web UI :1881 → localhost:1881)
+#   attacker  192.168.5.50  — Kali Linux with attack scripts
+#
+# Usage:
+#   cd labs/pump-station
+#   docker compose up --build -d
+#   open http://localhost:1881          # FUXA live dashboard
+#   docker exec -it pump-attacker bash  # attacker shell
+#   python3 scripts/01_recon.py
+
+name: ot-pump-station
+
+networks:
+  ot_network:
+    driver: bridge
+    ipam:
+      config:
+        - subnet: 192.168.2.0/24
+
+  scada_network:
+    driver: bridge
+    ipam:
+      config:
+        - subnet: 192.168.3.0/24
+
+  attacker_network:
+    driver: bridge
+    ipam:
+      config:
+        - subnet: 192.168.5.0/24
+
+services:
+
+  plc:
+    build: ./plc
+    container_name: pump-plc
+    hostname: plc
+    cap_add: [NET_ADMIN]
+    networks:
+      ot_network:
+        ipv4_address: 192.168.2.10
+    restart: unless-stopped
+
+  hmi:
+    build: ./hmi
+    container_name: pump-hmi
+    hostname: hmi
+    cap_add: [NET_ADMIN]
+    networks:
+      ot_network:
+        ipv4_address: 192.168.2.20
+      scada_network:
+        ipv4_address: 192.168.3.20
+    ports:
+      - "1881:1881"
+    depends_on:
+      plc:
+        condition: service_started
+    restart: unless-stopped
+
+  attacker:
+    build: ../../attacker
+    container_name: pump-attacker
+    hostname: attacker
+    cap_add: [NET_ADMIN, NET_RAW]
+    networks:
+      ot_network:
+        ipv4_address: 192.168.2.50
+      attacker_network:
+        ipv4_address: 192.168.5.50
+    environment:
+      PLC_IP: "192.168.2.10"
+      PLC_PORT: "502"
+      HMI_IP: "192.168.2.20"
+    tty: true
+    stdin_open: true
+    restart: unless-stopped

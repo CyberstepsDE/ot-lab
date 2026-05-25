@@ -1,214 +1,146 @@
 # OT Security Lab
 
-A Docker-based Operational Technology (OT) security lab simulating a water treatment plant. Three PLCs on three different protocols, a SCADA/HMI, and a pre-loaded attacker workstation.
+A modular Docker-based Operational Technology (OT) security lab. Start with a fully-wired pump station (OpenPLC + FUXA SCADA), then layer on additional labs and security overlays.
 
-**One command to start everything:**
+![FUXA Dashboard](screenshots/fuxa-dashboard.png)
+
+---
+
+## Quick Start — Pump Station Lab
+
 ```bash
+cd labs/pump-station
 docker compose up --build
 ```
 
----
+Wait ~60 seconds, then open **http://localhost:1881** — the FUXA SCADA dashboard loads immediately, no configuration required.
 
-## Architecture
-
-```
-┌─────────────────────────────────────────────────────────────────────┐
-│  FUXA SCADA  http://localhost:1881                                   │
-│  (connects to all 3 devices)                                        │
-│                                                                     │
-│    ┌──────────────┬──────────────┬──────────────┐                   │
-│    │              │              │              │                   │
-│  OpenPLC       Conpot          RTU          Simulator               │
-│  Modbus TCP    S7comm          OPC-UA        (physics)              │
-│  :502 :8080    :102 :502       :4840                                │
-│  Pump Station  Chemical Dose   Sensors                              │
-│                                                                     │
-│  Attacker  192.168.10.100  (python3, scapy, snap7, tcpdump)         │
-└─────────────────────────────────────────────────────────────────────┘
-```
-
-| Service | IP | Host Ports | Protocol | Role |
-|---------|----|-----------|----|------|
-| OpenPLC | 192.168.10.10 | `8080` (IDE), `5020`→502 | Modbus TCP | Pump Station PLC |
-| Conpot | 192.168.10.20 | `10102`→102, `5021`→502 | S7comm + Modbus | Chemical Dosing |
-| RTU | 192.168.10.30 | `4840` | OPC-UA | Remote Sensors |
-| FUXA | 192.168.10.40 | `1881` | HTTP | SCADA / HMI |
-| Simulator | 192.168.10.50 | — | — | Physics Engine |
-| Attacker | 192.168.10.100 | — | — | Attack Workstation |
+| Service | IP | Exposed | Role |
+|---|---|---|---|
+| pump-plc | 192.168.2.10 | 8080 (IDE) | OpenPLC — pump station logic |
+| pump-hmi | 192.168.2.20 | **1881** (SCADA) | FUXA dashboard |
+| pump-attacker | 192.168.2.50 | — | Attack workstation |
 
 ---
 
-## Prerequisites
+## Attack Scripts
 
-- [Docker Desktop](https://www.docker.com/products/docker-desktop/) (or Docker Engine + Compose)
-- [Wireshark](https://www.wireshark.org/) — for traffic analysis labs (installed on your host)
-- ~4 GB free disk space
-- ~4 GB RAM available
+From the attacker container (`docker exec -it pump-attacker bash`):
 
-### Apple Silicon (M1/M2/M3)
-
-OpenPLC and Conpot are amd64-only images. They run under Rosetta 2 emulation automatically. The first build takes **5–10 minutes** longer than on Intel. All other containers are native ARM64.
-
----
-
-## Quick Start
+| Script | What it does | MITRE ICS |
+|---|---|---|
+| `scripts/01_recon.py` | Read all registers — no auth required | T0840 |
+| `scripts/02_stop_pumps.py` | Write coils to stop pump(s) | T0855 |
+| `scripts/03_overspeed.py` | Write speed setpoint to 9999 RPM | T0855 |
+| `scripts/04_replay.py` | Sniff + replay Modbus write packets | T0843 |
+| `scripts/05_mitm.py` | ARP spoof HMI↔PLC, tamper speed writes | T0830 |
+| `scripts/06_dos.py` | Raw socket flood to saturate PLC | T0814 |
 
 ```bash
-# 1. Clone / download this repo
-git clone <repo-url>
-cd OT-Lab
+# Quick recon
+python3 scripts/01_recon.py --live
 
-# 2. Start everything (builds images on first run)
-docker compose up --build
+# Stop pump 1, watch SCADA react
+python3 scripts/02_stop_pumps.py --pump 1
 
-# 3. Wait ~3 minutes for OpenPLC to compile and start
-#    Watch progress:
-docker compose logs -f openplc
-
-# 4. Open FUXA SCADA
-open http://localhost:1881
-
-# 5. Open OpenPLC Web IDE
-open http://localhost:8080
-# Login: openplc / openplc
-
-# 6. Enter the attacker shell
-docker exec -it ot-attacker bash
+# Restore normal operation
+python3 scripts/02_stop_pumps.py --pump 1 --restore
 ```
 
 ---
 
-## FUXA SCADA Setup (first run)
+## Register Map (Pump Station)
 
-FUXA starts empty. Connect it to the PLCs:
-
-1. Open http://localhost:1881
-2. Click **Edit** (pencil icon) → **Connections**
-3. Add **Modbus TCP** device:
-   - Name: `Pump Station PLC`
-   - Address: `192.168.10.10`  Port: `502`  SlaveID: `1`
-4. Add tags for HR0–HR9 (see Modbus register map below)
-5. Create a gauge/indicator view and add the tags
-
-Or simply use the OpenPLC Web IDE (http://localhost:8080) for live register monitoring.
-
----
-
-## Modbus Register Map (OpenPLC — Pump Station)
-
-| Register | Name | Direction | Description |
-|----------|------|-----------|-------------|
-| HR0 | `tank_level` | Simulator → PLC | 0–1000 = 0.0–100.0% |
-| HR1 | `inlet_flow` | Simulator → PLC | L/min |
-| HR2 | `pump_1_cmd` | PLC → | 0/1 — main pump |
-| HR3 | `pump_2_cmd` | PLC → | 0/1 — backup pump |
-| HR4 | `alarm_high` | PLC → | 1 = level > 90% |
-| HR5 | `alarm_low` | PLC → | 1 = level < 10% |
-| HR6 | `setpoint_high` | Writable | Default 800 |
-| HR7 | `setpoint_low` | Writable | Default 200 |
-| HR8 | `emergency_stop` | Writable | Write 1 to stop pumps |
-| HR9 | `scan_counter` | PLC → | Increments each scan |
+| Type | Modbus addr | PLC var | Name |
+|---|---|---|---|
+| Coil | 1 | %QX0.0 | pump1_start |
+| Coil | 9 | %QX1.0 | pump2_start |
+| HR | 10 | %QW10 | pump1_speed_in |
+| HR | 20 | %QW20 | pump2_speed_in |
+| DI | 1 | %IX0.0 | pump1_work (readback) |
+| IR | 1 | %IW1 | pressure_in (kPa) |
+| IR | 2 | %IW2 | pressure_out (kPa) |
+| IR | 3 | %IW3 | flow_rate_in (m³/h) |
+| IR | 4 | %IW4 | temperature_in (°C) |
+| IR | 10 | %IW10 | pump1_speed_out (RPM) |
 
 ---
 
-## Lab Guide
+## Repo Layout
 
-See [`labs/README.md`](labs/README.md) for the full 7-lab exercise guide.
-
-| Lab | Attack | Protocol |
-|-----|--------|----------|
-| [Lab 1](labs/lab1_recon.md) | Network reconnaissance | All |
-| [Lab 2](labs/lab2_modbus.md) | Modbus command injection | Modbus TCP |
-| [Lab 3](labs/lab3_s7.md) | Siemens S7 fingerprinting | S7comm |
-| [Lab 4](labs/lab4_opcua.md) | OPC-UA anonymous access | OPC-UA |
-| [Lab 5](labs/lab5_openplc.md) | PLC logic manipulation | HTTP + Modbus |
-| [Lab 6](labs/lab6_dos.md) | Denial of service | Modbus TCP |
-| [Lab 7](labs/lab7_mitm.md) | ARP man-in-the-middle | ARP + Modbus |
-
----
-
-## Traffic Capture → Wireshark
-
-```bash
-# Inside attacker container
-tcpdump -i eth0 -w /tmp/capture.pcap
-
-# Copy to host (run from your machine)
-docker cp ot-attacker:/tmp/capture.pcap .
-
-# Open in Wireshark, useful filters:
-#   modbus
-#   s7comm
-#   opcua
-#   arp
+```
+OT-Lab/
+├── labs/
+│   └── pump-station/       # Phase 1 — Pump station with Modbus TCP
+│       ├── docker-compose.yml
+│       ├── plc/            # OpenPLC image (LabShock base + pump program)
+│       └── hmi/            # FUXA SCADA image (pre-configured dashboard)
+├── attacker/               # Shared attacker image + all attack scripts
+│   ├── Dockerfile
+│   └── scripts/
+│       ├── 01_recon.py
+│       ├── 02_stop_pumps.py
+│       ├── 03_overspeed.py
+│       ├── 04_replay.py     # Packet replay
+│       ├── 05_mitm.py       # ARP MITM
+│       └── 06_dos.py
+├── overlays/
+│   ├── ids/                # Zeek/Suricata IDS (stub)
+│   ├── elk/                # ELK stack for log analysis (stub)
+│   └── splunk/             # Splunk (stub)
+├── legacy/                 # v1 flat layout (archived)
+├── screenshots/
+├── PLAN.md                 # Full roadmap: Phases 1–5
+└── GUIDE.md
 ```
 
 ---
 
-## Useful Commands
+## Roadmap
 
-```bash
-# Container status
-docker compose ps
+See [`PLAN.md`](PLAN.md) for the full expansion plan.
 
-# Follow OpenPLC startup logs
-docker compose logs -f openplc
+| Phase | What | Status |
+|---|---|---|
+| 1 | Pump station — Modbus TCP, 6 attack scripts, FUXA HMI | ✅ **Done** |
+| 2 | Water treatment — add S7comm (Conpot), OPC-UA RTU | 🔜 |
+| 3 | Security overlays — IDS, ELK, Splunk | 🔜 |
+| 4 | CTF challenges — flags inside PLC memory | 🔜 |
+| 5 | Secure variant — VPN, PKI, allowlisting | 🔜 |
 
-# Enter attacker shell
-docker exec -it ot-attacker bash
+---
 
-# Restart a single service
-docker compose restart openplc
+## Requirements
 
-# Full reset (removes all data)
-docker compose down -v && docker compose up --build
-
-# Quick Modbus check from host (requires pymodbus)
-python3 -c "
-from pymodbus.client import ModbusTcpClient
-c = ModbusTcpClient('localhost', port=5020)
-c.connect()
-r = c.read_holding_registers(0, 10, slave=1)
-print(r.registers)
-"
-```
+- Docker Desktop (or Docker Engine + Compose v2)
+- ~4 GB RAM, ~6 GB disk
+- **Apple Silicon**: `pump-plc` and `pump-hmi` are amd64 images — they run under Rosetta automatically; first build is 5–10 min slower.
 
 ---
 
 ## Troubleshooting
 
-**OpenPLC doesn't start / program not loaded:**
+**PLC not responding:**
 ```bash
-docker compose logs openplc | tail -30
-# If web IDE is up (port 8080), upload pump_station.st manually:
-# Settings → Programs → Upload → select openplc/programs/pump_station.st
-# Then: Compile → Start PLC
+docker exec pump-attacker python3 scripts/01_recon.py
+# If "Cannot connect": check pump-plc is Up
+docker logs pump-plc | tail -20
 ```
 
-**Conpot exits immediately:**
+**FUXA shows no data:**
 ```bash
-docker compose logs conpot
-# Try: docker compose restart conpot
+# Verify PLC is reachable from HMI container
+docker exec pump-hmi ping -c 2 192.168.2.10
+# Restart HMI to reconnect
+docker restart pump-hmi
 ```
 
-**Attacker can't connect to PLC:**
-```bash
-# Check PLC is healthy
-docker compose ps
-# Test connectivity from attacker
-docker exec ot-attacker ping -c 2 192.168.10.10
-```
-
-**Apple Silicon: slow build (OpenPLC/Conpot):**
-This is expected — amd64 images run under Rosetta 2 emulation.
-First `docker compose up --build` can take 10–15 minutes. Subsequent starts are fast.
-
-**Port conflict on host:**
-If ports 8080, 1881, or 4840 are in use, edit `docker-compose.yml` and change the host-side port mapping (left side of `:`).
+**Port 1881 in use:**
+Edit `labs/pump-station/docker-compose.yml`, change `"1881:1881"` to e.g. `"1882:1881"`.
 
 ---
 
 ## License
 
-This lab is for **educational and authorised security research purposes only**.
-All attacks demonstrated are against isolated lab containers.
+Educational and authorised security research only.
+All attacks target isolated Docker containers.
