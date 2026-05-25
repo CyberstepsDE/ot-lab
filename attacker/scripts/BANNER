@@ -1,0 +1,28 @@
+
+╔══════════════════════════════════════════════════════════════════╗
+║            OT Security Lab — Attacker Workstation                ║
+╠══════════════════════════════════════════════════════════════════╣
+║  Target Network: 192.168.10.0/24                                 ║
+║                                                                  ║
+║  Devices:                                                        ║
+║    192.168.10.10  OpenPLC    Modbus TCP :502  Pump Station        ║
+║    192.168.10.20  Conpot     S7comm     :102  Chemical Dosing     ║
+║    192.168.10.30  RTU        OPC-UA     :4840 Remote Sensors      ║
+║    192.168.10.40  FUXA SCADA            :1881 HMI                 ║
+║                                                                  ║
+║  Attack Scripts (/attacks/scripts/):                             ║
+║    00_scan.py              Network recon — find all devices      ║
+║    01_modbus_recon.py      Read all PLC registers                ║
+║    02_modbus_attack.py     E-stop / fake sensor / setpoints      ║
+║    03_s7_recon.py          Fingerprint Siemens S7 device         ║
+║    04_opcua_recon.py       Browse OPC-UA anonymously             ║
+║    05_opcua_attack.py      Write false sensor values             ║
+║    06_dos.py               Flood PLC with Modbus requests        ║
+║    07_mitm.py              ARP spoof + intercept Modbus traffic  ║
+║    08_openplc_takeover.py  Default creds → upload malicious PLC  ║
+║                                                                  ║
+║  Traffic capture:                                                ║
+║    tcpdump -i eth0 -w /tmp/cap.pcap                              ║
+║    # from host: docker cp ot-attacker:/tmp/cap.pcap .            ║
+╚══════════════════════════════════════════════════════════════════╝
+
