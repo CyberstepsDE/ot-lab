@@ -4,14 +4,13 @@
 the HMI still shows what they typed.
 
 ```bash
-./lab scenario ot3-insider       # puts the attacker on the field network (eth1)
-./lab attack 05_mitm.py --iface eth1 --mode tamper --speed 9999
+./lab scenario ot3-insider       # puts the attacker on the field network
+./lab attack 05_mitm.py --mode tamper --speed 9999
 ```
 
-(Check the field interface with `docker exec -it aquavia-attacker ip -brief addr`
-— it is the one on 10.10.1.0/24.)
-
-ARP-spoofs the PLC and gateway, then uses NFQUEUE (kernel forwards, scapy
+The script auto-detects the attacker's field NIC (the one on 10.10.1.0/24 —
+eth0 or eth1 depending on Docker's attach order); override with `--iface` if
+needed. ARP-spoofs the PLC and gateway, then uses NFQUEUE (kernel forwards, scapy
 rewrites in flight). Change the pump speed on the HMI — every speed write is
 silently rewritten to 9999 before it reaches the PLC:
 

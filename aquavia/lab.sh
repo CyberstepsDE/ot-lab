@@ -261,7 +261,7 @@ cmd_scenario(){
     default)             _env_clear_versions; _plc_program aquavia_pump.st; FW_RULESET=permissive $COMPOSE up -d firewall; $COMPOSE up -d --force-recreate meter plc2 s7 camera >/dev/null 2>&1; docker compose -f "$HERE/docker-compose.yml" up -d --force-recreate attacker >/dev/null 2>&1; _ids_off; ;;
     ot3-hardened|ot8-blue) _plc_program aquavia_pump_hardened.st; FW_RULESET=segmented $COMPOSE up -d firewall; c_green "interlock + segmented firewall active"; _ids_on; ;;
     stuxnet|ot4)         _plc_program aquavia_pump_stuxnet.st; c_green "tampered program: HMI shows normal, motor overheats"; ;;
-    ot3-insider)         docker compose -f "$HERE/docker-compose.yml" -f "$HERE/docker-compose.insider.yml" up -d attacker >/dev/null 2>&1; c_green "attacker now ON the field network (10.10.1.100, iface eth0) for MITM"; c_dim "  run: ./lab attack 05_mitm.py --iface eth0 --mode tamper --speed 9999"; ;;
+    ot3-insider)         docker compose -f "$HERE/docker-compose.yml" -f "$HERE/docker-compose.insider.yml" up -d attacker >/dev/null 2>&1; c_green "attacker now ON the field network (10.10.1.100, NIC eth1) for MITM"; c_dim "  run: ./lab attack 05_mitm.py --mode tamper --speed 9999   (auto-detects the field NIC; override with --iface)"; ;;
     ot2-old-firmware)    _env_clear_versions; FW_RULESET=permissive $COMPOSE up -d --force-recreate firewall meter plc2 s7 camera >/dev/null 2>&1; c_green "old-firmware state: meter 2.1, plc2 1.4.2, s7 V4.2.3, camera 10.12.114 (run ./lab patch <dev> to update)"; ;;
     ot2-patched)         cmd_patch all; ;;
     ot7-monitor)         _ids_on; c_dim "  alerts: ./lab alerts [-f|json]   live: ./lab logs suricata   (plant itself unchanged)"; ;;

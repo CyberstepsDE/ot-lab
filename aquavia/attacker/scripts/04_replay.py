@@ -78,13 +78,32 @@ def replay_packet(decoded, delay):
         return False
 
 
+
+def _field_iface(default="eth1"):
+    """The attacker's NIC on the field network (10.10.1.0/24). Interface names
+    depend on Docker's attach order (eth0 = IT, eth1 = field in ot3-insider),
+    so detect by address instead of trusting a fixed name."""
+    try:
+        import subprocess
+        out = subprocess.run(["ip", "-o", "-4", "addr", "show"],
+                             capture_output=True, text=True, timeout=3).stdout
+        for line in out.splitlines():
+            if "10.10.1." in line:
+                return line.split()[1]
+    except Exception:
+        pass
+    return default
+
+
 def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("--count",  type=int, default=5, help="Packets to capture")
     parser.add_argument("--replay", action="store_true", help="Replay after capture")
     parser.add_argument("--delay",  type=float, default=1.0, help="Seconds between replays")
-    parser.add_argument("--iface",  default="eth0")
+    parser.add_argument("--iface",  default=None, help="capture interface (default: auto-detect the field NIC)")
     args = parser.parse_args()
+    if not args.iface:
+        args.iface = _field_iface()
 
     print(f"\n{Fore.CYAN}{'='*62}")
     print(f"  Capture & Replay — {PLC_IP}:{PLC_PORT}")

@@ -5,8 +5,8 @@ recorded write can be replayed later.
 
 ```bash
 ./lab scenario ot3-insider                         # attacker on the field net
-./lab attack 04_replay.py --count 5 --iface eth1   # capture 5 write commands
-./lab attack 04_replay.py --count 5 --replay --delay 2 --iface eth1
+./lab attack 04_replay.py --count 5                 # capture 5 write commands
+./lab attack 04_replay.py --count 5 --replay --delay 2
 ```
 
 It sniffs Modbus write packets (FC5/FC6/FC16), then re-sends them. The PLC
