@@ -21,6 +21,27 @@ c_dim(){   printf '\033[2m%s\033[0m\n' "$*"; }
 
 _in_plc(){ docker exec aquavia-plc1 "$@"; }
 
+# read/write PLC1 from inside its own container (localhost:502) - independent
+# of the firewall, so interlock tests work even when segmentation blocks the
+# attacker. kind: ir/hr ; for write pass a 4th arg (value).
+_plc_local(){ # kind addr [value]
+  docker exec -i aquavia-plc1 /workdir/.venv/bin/python3 - "$1" "$2" "${3:-}" <<'PY' 2>/dev/null || echo ERR
+import sys
+from pymodbus.client.sync import ModbusTcpClient
+kind,addr=sys.argv[1],int(sys.argv[2]); val=sys.argv[3] if len(sys.argv)>3 else ""
+c=ModbusTcpClient("127.0.0.1",port=502,timeout=2)
+if not c.connect(): print("ERR"); sys.exit()
+try:
+    if val!="":
+        c.write_register(addr,int(val),unit=1); print("OK")
+    elif kind=="ir": print(c.read_input_registers(addr,count=1,unit=1).registers[0])
+    elif kind=="hr": print(c.read_holding_registers(addr,count=1,unit=1).registers[0])
+    else: print("ERR")
+except Exception: print("ERR")
+c.close()
+PY
+}
+
 # run a modbus read from inside the attacker (has pymodbus3)
 _mb_read(){ # ip type addr  -> prints value or ERR (retries, so it is robust
             # through the firewall right after a restart)
@@ -118,7 +139,8 @@ _plc_program(){ # st-filename (already in the image's st_files_default)
   # restart just the PLC so webserver boots the new program in RUN mode
   $COMPOSE restart plc1 >/dev/null
   c_dim "waiting for PLC1 runtime..."
-  for i in $(seq 1 20); do [ "$(_mb_read $PLC1 ir 10)" != ERR ] && { c_green "PLC1 running $st"; return 0; }; sleep 1; done
+  # wait on the PLC's OWN localhost (firewall-independent, fast)
+  for i in $(seq 1 25); do [ "$(_plc_local ir 10)" != ERR ] && { c_green "PLC1 running $st"; return 0; }; sleep 1; done
   c_red "PLC1 did not come back on Modbus"; return 1
 }
 
@@ -165,9 +187,13 @@ cmd_selftest(){
   _expect "stuxnet: motor temp climbs >40 (the tell)" "[ \"$rtemp\" != ERR ] && [ \"$rtemp\" -gt 40 ]" "$rtemp"
 
   echo "-- scenario: ot3-hardened --"; cmd_scenario ot3-hardened >/dev/null
-  docker exec aquavia-attacker python3 /attacker/scripts/03_overspeed.py --speed 9999 >/dev/null 2>&1 || true
-  sleep 3; local hsp; hsp=$(_mb_read $PLC1 ir 10)
-  _expect "hardened: overspeed clamped (speed<=60 despite 9999 write)" "[ \"$hsp\" != ERR ] && [ \"$hsp\" -le 60 ]" "$hsp"
+  # interlock is a PLC property: write 9999 and read back via the PLC itself
+  _plc_local hr 10 9999 >/dev/null; sleep 2
+  local hsp; hsp=$(_plc_local ir 10)
+  _expect "hardened: overspeed clamped (actual speed<=60 despite 9999 write)" "[ \"$hsp\" != ERR ] && [ \"$hsp\" -le 60 ]" "$hsp"
+  # segmentation: the attacker on IT can no longer reach the field PLC
+  local blocked; blocked=$(_mb_read $PLC1 ir 10)
+  _expect "hardened: firewall blocks attacker(IT)->field PLC" "[ \"$blocked\" = ERR ]" "$blocked"
 
   echo "-- restoring default --"; cmd_scenario default >/dev/null
   echo

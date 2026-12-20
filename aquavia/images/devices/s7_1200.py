@@ -52,14 +52,13 @@ def szl_record_001c(index: int, text: str, length: int) -> bytes:
 def build_szl_001c() -> bytes:
     # SZL-ID 0x001C: component identification. Records are index(2) + 34 bytes.
     records = [
-        (0x0001, PLANT,     32),  # name of the automation system / plant
+        (0x0001, MODULE,    32),  # module order number (6ES7 ...) - what recon wants
         (0x0002, MODNAME,   32),  # name of the module
-        (0x0003, "Aquavia", 32),  # plant identification
+        (0x0003, PLANT,     32),  # plant identification
         (0x0004, COPYRIGHT, 26),
         (0x0005, SERIAL,    24),
-        (0x0007, "CPU 1212C",32),  # module type name
-        (0x000A, "",         2),
-        (0x000B, "",        20),
+        (0x0007, MODULE,    32),  # module type name (order number again)
+        (0x000A, "V 4.2.3", 20),  # firmware version string
     ]
     body = b""
     count = 0
@@ -103,8 +102,8 @@ class S7Handler(socketserver.BaseRequestHandler):
                     dst_ref = rest[2:4]; src_ref = rest[4:6]
                     self.request.sendall(tpkt(cotp_cc(src_ref, dst_ref)))
                     log.info("%s connected (COTP)", peer)
-                elif cotp_type == 0xF0:  # COTP DT Data -> S7 pdu
-                    s7 = rest[2:]
+                elif cotp_type == 0xF0:  # COTP DT Data -> S7 pdu (skip 3-byte COTP DT)
+                    s7 = rest[3:]
                     if len(s7) >= 2 and s7[0] == 0x32:
                         rosctr = s7[1]
                         pdu_ref = s7[4:6] if len(s7) >= 6 else b"\x00\x00"
