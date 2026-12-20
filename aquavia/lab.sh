@@ -4,11 +4,13 @@
 #   lab start | stop | reset | status | logs [svc]
 #   lab scenario <name>        switch the plant into a demo/exercise state
 #   lab attack <script> [args] run an attacker script
+#   lab alerts [N|-f|json|clear] read the Suricata IDS sensor's alerts
 #   lab selftest               bring it up, check every scenario, report
 # ============================================================
 set -euo pipefail
 HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 COMPOSE="docker compose -f $HERE/docker-compose.yml"
+COMPOSE_ALL="$COMPOSE --profile ids"   # includes the optional IDS sensor
 cd "$HERE"
 
 # field IPs
@@ -82,6 +84,50 @@ else:
 PY
 }
 
+# run a modbus WRITE from inside the attacker. kind: hr (FC6) / co (FC5)
+_mb_write(){ # ip kind addr value -> OK or ERR
+  _tmo 15 docker exec -i aquavia-attacker python3 - "$1" "$2" "$3" "$4" <<'PY' 2>/dev/null || echo ERR
+import sys
+from pymodbus.client import ModbusTcpClient
+ip,kind,addr,val=sys.argv[1],sys.argv[2],int(sys.argv[3]),int(sys.argv[4])
+c=ModbusTcpClient(ip,port=502,timeout=2)
+if not c.connect(): print("ERR"); sys.exit()
+try:
+    r=c.write_register(addr,val,slave=1) if kind=="hr" else c.write_coil(addr,bool(val),slave=1)
+    print("ERR" if r.isError() else "OK")
+except Exception: print("ERR")
+finally: c.close()
+PY
+}
+
+# ---- IDS sensor (Suricata) -------------------------------
+# Off by default (compose profile "ids"). ot3-hardened and ot7-monitor turn it
+# on, default turns it off. It sniffs the field + control bridges from the
+# Docker host's network namespace (see images/suricata/entrypoint.sh).
+_ids_running(){ docker ps --format '{{.Names}}' 2>/dev/null | grep -qx aquavia-suricata; }
+_ids_on(){
+  _ids_running && { c_dim "IDS sensor already running"; return 0; }
+  $COMPOSE_ALL up -d suricata >/dev/null 2>&1 || { c_red "could not start the IDS sensor (built? ./aquavia/build-images.sh)"; return 1; }
+  for _ in $(seq 1 40); do
+    docker logs aquavia-suricata 2>&1 | grep -q "Engine started" && { c_green "IDS sensor (Suricata) watching field + control  -> ./lab alerts"; return 0; }
+    sleep 1
+  done
+  c_red "IDS sensor did not report 'Engine started' (see ./lab logs suricata)"; return 1
+}
+_ids_off(){ if _ids_running; then $COMPOSE_ALL stop suricata >/dev/null 2>&1 || true; fi; }
+
+cmd_alerts(){
+  _ids_running || { c_red "IDS sensor is off. Turn it on: ./lab scenario ot7-monitor  (or ot3-hardened)"; return 1; }
+  local log=/var/log/suricata
+  case "${1:-20}" in
+    -f|follow) docker exec aquavia-suricata tail -n 20 -F $log/fast.log ;;
+    json|eve)  docker exec aquavia-suricata sh -c "jq -c 'select(.event_type==\"alert\") | {time:.timestamp, src:.src_ip, dst:.dest_ip, sid:.alert.signature_id, alert:.alert.signature, attck:((.alert.metadata.attack_id // []) | join(\",\"))}' $log/eve.json | tail -n 20" ;;
+    clear)     docker exec aquavia-suricata sh -c ": > $log/fast.log; : > $log/eve.json"; c_green "alerts cleared" ;;
+    *[!0-9]*)  echo "alerts [N|-f|json|clear]"; return 1 ;;
+    *)         docker exec aquavia-suricata tail -n "${1:-20}" $log/fast.log ;;
+  esac
+}
+
 cmd_start(){
   c_dim "Starting Aquavia (ruleset: ${FW_RULESET:-permissive})..."
   $COMPOSE up -d
@@ -89,16 +135,16 @@ cmd_start(){
   c_dim "Attacker shell: docker exec -it aquavia-attacker bash    (or ./lab attack 01_recon.py)"
 }
 
-cmd_stop(){ $COMPOSE stop; c_green "Stopped (data kept, use 'reset' to wipe)."; }
+cmd_stop(){ $COMPOSE_ALL stop; c_green "Stopped (data kept, use 'reset' to wipe)."; }
 
 cmd_reset(){
   c_dim "Resetting the plant to a clean default state..."
-  FW_RULESET=permissive $COMPOSE down -v --remove-orphans
+  FW_RULESET=permissive $COMPOSE_ALL down -v --remove-orphans
   FW_RULESET=permissive $COMPOSE up -d
   c_green "Reset done (default program, permissive firewall)."
 }
 
-cmd_logs(){ $COMPOSE logs -f "${1:-}"; }
+cmd_logs(){ $COMPOSE_ALL logs -f "${1:-}"; }
 
 cmd_status(){
   echo "Stadtwerke Aquavia - plant status"
@@ -137,6 +183,7 @@ cmd_status(){
   sp=$(_mb_read $PLC1 ir 10); pr=$(_mb_read $PLC1 ir 2); fl=$(_mb_read $PLC1 ir 3)
   lvl=$(_mb_read $PLC2 ir 0); cl=$(_mb_read $PLC2 ir 1)
   echo "process: pump1 speed=${sp}%  discharge=${pr}mbar  flow=${fl}L/s  reservoir=$([ "$lvl" = ERR ] && echo ? || echo $((lvl/10)))%  chlorine=$([ "$cl" = ERR ] && echo ? || echo "0.$cl")mg/L"
+  if _ids_running; then echo "ids sensor: ON ($(docker exec aquavia-suricata sh -c 'grep -c . /var/log/suricata/fast.log' 2>/dev/null || echo 0) alerts -> ./lab alerts)"; else echo "ids sensor: off (./lab scenario ot7-monitor)"; fi
   echo "firewall ruleset: $(docker exec aquavia-firewall sh -c 'iptables -S FORWARD | head -1' 2>/dev/null || echo '?')"
 }
 
@@ -211,13 +258,13 @@ cmd_capture(){
 cmd_scenario(){
   local name="${1:-}"
   case "$name" in
-    default)             _env_clear_versions; _plc_program aquavia_pump.st; FW_RULESET=permissive $COMPOSE up -d firewall; $COMPOSE up -d --force-recreate meter plc2 s7 camera >/dev/null 2>&1; docker compose -f "$HERE/docker-compose.yml" up -d --force-recreate attacker >/dev/null 2>&1; ;;
-    ot3-hardened|ot8-blue) _plc_program aquavia_pump_hardened.st; FW_RULESET=segmented $COMPOSE up -d firewall; c_green "interlock + segmented firewall active"; ;;
+    default)             _env_clear_versions; _plc_program aquavia_pump.st; FW_RULESET=permissive $COMPOSE up -d firewall; $COMPOSE up -d --force-recreate meter plc2 s7 camera >/dev/null 2>&1; docker compose -f "$HERE/docker-compose.yml" up -d --force-recreate attacker >/dev/null 2>&1; _ids_off; ;;
+    ot3-hardened|ot8-blue) _plc_program aquavia_pump_hardened.st; FW_RULESET=segmented $COMPOSE up -d firewall; c_green "interlock + segmented firewall active"; _ids_on; ;;
     stuxnet|ot4)         _plc_program aquavia_pump_stuxnet.st; c_green "tampered program: HMI shows normal, motor overheats"; ;;
     ot3-insider)         docker compose -f "$HERE/docker-compose.yml" -f "$HERE/docker-compose.insider.yml" up -d attacker >/dev/null 2>&1; c_green "attacker now ON the field network (10.10.1.100, iface eth0) for MITM"; c_dim "  run: ./lab attack 05_mitm.py --iface eth0 --mode tamper --speed 9999"; ;;
     ot2-old-firmware)    _env_clear_versions; FW_RULESET=permissive $COMPOSE up -d --force-recreate firewall meter plc2 s7 camera >/dev/null 2>&1; c_green "old-firmware state: meter 2.1, plc2 1.4.2, s7 V4.2.3, camera 10.12.114 (run ./lab patch <dev> to update)"; ;;
     ot2-patched)         cmd_patch all; ;;
-    ot7-monitor)         c_dim "monitoring overlay (Suricata/Zeek) is documented in overlays/ - see README"; ;;
+    ot7-monitor)         _ids_on; c_dim "  alerts: ./lab alerts [-f|json]   live: ./lab logs suricata   (plant itself unchanged)"; ;;
     ot6-integrator-update) _plc_program aquavia_pump_stuxnet.st; c_green "an 'integrator update' with a hidden change is loaded (review it in OT 6)"; ;;
     "")   echo "scenarios: default ot2-old-firmware ot2-patched ot3-insider ot3-hardened ot6-integrator-update ot7-monitor ot8-blue stuxnet"; ;;
     *)    c_red "unknown scenario: $name"; exit 1; ;;
@@ -274,6 +321,28 @@ cmd_selftest(){
   local blocked; blocked=$(_mb_read $PLC1 ir 10)
   _expect "hardened: firewall blocks attacker(IT)->field PLC" "[ \"$blocked\" = ERR ]" "$blocked"
 
+  echo "-- detection: Suricata catches a rogue Modbus write (insider on field) --"
+  # ot3-hardened turned the sensor on. The insider sits on the field network and
+  # bypasses the firewall, so only monitoring can see this. Harmless: the
+  # hardened interlock clamps the 9999 write, and default reloads everything.
+  local ids_up=no; _ids_running && ids_up=yes
+  _expect "IDS sensor running in ot3-hardened" "[ $ids_up = yes ]" "$ids_up"
+  cmd_scenario ot3-insider >/dev/null 2>&1; sleep 3
+  cmd_alerts clear >/dev/null 2>&1 || true
+  local w1 w2 fl=""
+  w1=$(_mb_write $PLC1 hr 10 9999); w2=$(_mb_write $PLC1 co 0 1)   # coil 0 = 1: pump 1 stays on (no-op, still a write)
+  for _ in $(seq 1 15); do
+    fl=$(docker exec aquavia-suricata cat /var/log/suricata/fast.log 2>/dev/null || true)
+    echo "$fl" | grep -q ':9000101:' && echo "$fl" | grep -q ':9000102:' && echo "$fl" | grep -q ':9000111:' && break
+    sleep 1
+  done
+  echo "$fl" | sed 's/^/    /' | cut -c1-170
+  _expect "insider writes sent from 10.10.1.100 (FC6 + FC5)" "[ \"$w1\" = OK ] && [ \"$w2\" = OK ]" "$w1/$w2"
+  _expect "suricata: rogue FC6 holding-register write alert (sid 9000102)" "echo \"\$fl\" | grep ':9000102:' | grep -q '10.10.1.100'" "no 9000102"
+  _expect "suricata: rogue FC5 coil write alert (sid 9000101)" "echo \"\$fl\" | grep ':9000101:' | grep -q '10.10.1.100'" "no 9000101"
+  _expect "suricata: overspeed setpoint >100% alert (sid 9000111)" "echo \"\$fl\" | grep -q ':9000111:'" "no 9000111"
+  _expect "suricata: HMI's own traffic raises no rogue-write alert" "! echo \"\$fl\" | grep -E ':900010[1-4]:' | grep -q '10.10.1.5:'" "HMI flagged"
+
   echo "-- restoring default --"; cmd_scenario default >/dev/null 2>&1 || c_dim "  (restore to default scenario warned; not a test failure)"
   echo
   [ $fail -eq 0 ] && c_green "SELFTEST PASSED" || { c_red "SELFTEST HAD FAILURES"; return 1; }
@@ -289,6 +358,7 @@ case "${1:-}" in
   patch) shift; cmd_patch "$@" ;;
   capture) shift; cmd_capture "$@" ;;
   attack) shift; cmd_attack "$@" ;;
+  alerts) shift; cmd_alerts "$@" ;;
   selftest) cmd_selftest ;;
-  *) echo "usage: lab {start|stop|reset|status|logs [svc]|scenario <name>|patch <device>|capture <net> [secs]|attack <script> [args]|selftest}"; exit 1 ;;
+  *) echo "usage: lab {start|stop|reset|status|logs [svc]|scenario <name>|patch <device>|capture <net> [secs]|attack <script> [args]|alerts [N|-f|json|clear]|selftest}"; exit 1 ;;
 esac

@@ -39,7 +39,7 @@ jobs:
       - name: Status
         run: ./lab status
 
-      - name: Selftest (auto-start, interlock, segmentation, stuxnet logic)
+      - name: Selftest (auto-start, interlock, segmentation, stuxnet logic, Suricata detection)
         run: ./lab selftest
 
       - name: MITM re-verify on amd64 (best effort)
@@ -64,6 +64,7 @@ jobs:
           ./lab status || true
           docker ps -a || true
           docker compose -f aquavia/docker-compose.yml logs --tail 80 || true
+          docker logs --tail 60 aquavia-suricata || true
 
       - name: Stop the plant
         if: always()
