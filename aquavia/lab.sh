@@ -147,10 +147,10 @@ _plc_program(){ # st-filename (already in the image's st_files_default)
 cmd_scenario(){
   local name="${1:-}"
   case "$name" in
-    default)             _plc_program aquavia_pump.st; FW_RULESET=permissive $COMPOSE up -d firewall; ;;
+    default)             _plc_program aquavia_pump.st; FW_RULESET=permissive $COMPOSE up -d firewall; docker compose -f "$HERE/docker-compose.yml" up -d --force-recreate attacker >/dev/null 2>&1; ;;
     ot3-hardened|ot8-blue) _plc_program aquavia_pump_hardened.st; FW_RULESET=segmented $COMPOSE up -d firewall; c_green "interlock + segmented firewall active"; ;;
     stuxnet|ot4)         _plc_program aquavia_pump_stuxnet.st; c_green "tampered program: HMI shows normal, motor overheats"; ;;
-    ot3-insider)         docker network connect --ip 10.10.1.100 aquavia_field aquavia-attacker 2>/dev/null || true; c_green "attacker now ON the field network (10.10.1.100) for MITM"; ;;
+    ot3-insider)         docker compose -f "$HERE/docker-compose.yml" -f "$HERE/docker-compose.insider.yml" up -d attacker >/dev/null 2>&1; c_green "attacker now ON the field network (10.10.1.100, iface eth0) for MITM"; c_dim "  run: ./lab attack 05_mitm.py --iface eth0 --mode tamper --speed 9999"; ;;
     ot2-old-firmware)    FW_RULESET=permissive $COMPOSE up -d firewall; c_green "old-firmware inventory state (devices advertise old versions)"; ;;
     ot7-monitor)         c_dim "monitoring overlay (Suricata/Zeek) is documented in overlays/ - see README"; ;;
     ot6-integrator-update) _plc_program aquavia_pump_stuxnet.st; c_green "an 'integrator update' with a hidden change is loaded (review it in OT 6)"; ;;

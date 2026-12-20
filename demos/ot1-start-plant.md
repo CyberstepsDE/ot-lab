@@ -1,0 +1,18 @@
+# OT 1 — Start the plant, open the control room
+
+**Goal:** bring Aquavia up and see the live pump station in FUXA.
+
+```bash
+./lab start
+./lab status      # wait until plc1, plc2, hmi, historian all show OK
+```
+
+Open **http://localhost:1881** (FUXA). The control room shows pump 1 running at
+50 %, discharge ~3208 kPa, flow ~35, motor 55 °C — all read live from the PLC
+over Modbus. Open **http://localhost:8080** (`openplc`/`openplc`) to see the
+PLC program in the OpenPLC web IDE; note it is already in **RUN** mode.
+
+![HMI live](img/ot1-hmi-live.jpg)
+
+Talking points: the HMI is just a Modbus client; the PLC runs the logic; the
+runtime started on boot (no "Start PLC" needed).

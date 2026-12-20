@@ -1,0 +1,11 @@
+# Override for ./lab scenario ot3-insider: the attacker also gets a NIC on the
+# FIELD network, so it can ARP-spoof and MITM the HMI<->PLC Modbus traffic.
+name: aquavia
+services:
+  attacker:
+    sysctls:
+      net.ipv4.ip_forward: 1
+    networks:
+      it:    { ipv4_address: 10.10.4.100 }
+      field: { ipv4_address: 10.10.1.100 }
+    command: sh -c "ip route replace 10.10.2.0/24 via 10.10.4.2; ip route replace 10.10.35.0/24 via 10.10.4.2; tail -f /dev/null"

