@@ -93,21 +93,32 @@ login), `02_stop_pumps.py`, `03_overspeed.py`, `04_replay.py`, `05_mitm.py`
 
 ## Building and publishing (maintainers)
 
-Images are built locally by `./lab start`. To publish pre-built **amd64** images
-to GHCR so students pull instead of build:
+Images are built locally on first `./lab start`. To (re)build everything from
+source on a fresh machine:
 
 ```bash
-# one-time: a buildx builder with QEMU for cross-arch
-docker buildx create --use --name otlab 2>/dev/null || true
-
-# build + push each image for linux/amd64 (repeat per image)
-docker buildx build --platform linux/amd64 \
-  -t ghcr.io/cyberstepsde/ot-lab/plc:1.0 aquavia/images/plc --push
-# ... hmi, plc2, devices, historian, ews, firewall, attacker likewise
+aquavia/build-images.sh                      # native arch
+PLATFORM=linux/amd64 aquavia/build-images.sh # cross-build amd64 (QEMU)
 ```
 
-Then switch `aquavia/docker-compose.yml` image tags from `otlab/*:dev` to
-`ghcr.io/cyberstepsde/ot-lab/*:1.0`. **Do not push without sign-off.**
+To publish pre-built **amd64** images to GHCR so students pull instead of build,
+use the guarded publish script (safe by default — prints the commands; only
+pushes with `--push`):
+
+```bash
+aquavia/publish.sh            # DRY RUN: shows exactly what it would push
+aquavia/publish.sh --push     # build + push amd64 to ghcr.io/cyberstepsde/ot-lab/*
+```
+
+It needs `gh auth login` (or `docker login ghcr.io`), the repo
+`CyberstepsDE/ot-lab` to exist, and **Roman's sign-off** — do not `--push`
+otherwise. Afterwards, run the lab from GHCR with no edits:
+
+```bash
+IMAGE_PREFIX=ghcr.io/cyberstepsde/ot-lab/ IMAGE_TAG=1.0 ./lab start
+```
+
+(the compose image refs are `${IMAGE_PREFIX:-otlab/}<x>:${IMAGE_TAG:-dev}`.)
 
 ## Licenses
 

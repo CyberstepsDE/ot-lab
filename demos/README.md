@@ -5,7 +5,7 @@ the result. Run each from a clean plant (`./lab reset`) unless noted.
 
 | # | Demo | Session | File |
 |---|---|---|---|
-| 1 | Start the plant, open the control room | OT 1 | [ot1-start-plant.md](ot1-start-plant.md) |
+| 1 | Start the plant, open the control room (pump + reservoir screens) | OT 1 | [ot1-start-plant.md](ot1-start-plant.md) |
 | 2 | Read the whole plant with no login (recon) | OT 2 | [ot2-recon.md](ot2-recon.md) |
 | 3 | Asset inventory: find devices + versions | OT 2 | [ot2-inventory.md](ot2-inventory.md) |
 | 4 | Stop a pump over Modbus | OT 3 | [ot3-stop-pump.md](ot3-stop-pump.md) |

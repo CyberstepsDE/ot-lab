@@ -71,11 +71,16 @@ Well under the 3 GB target. Image sizes on disk are larger (PLC 1.4 GB, HMI
    amd64 box or Kali VM.
 2. **GHCR publish.** Images are local (`otlab/*:dev`). Publish commands are in
    `aquavia/README.md`; **not pushed** (needs Roman's go + the GitHub repo created).
-3. **HMI screens.** The FUXA project is the old single pump screen, still branded
-   "OT-Lab / Pump Station" and wired only to PLC 1. The plan wants 5 Aquavia
-   screens (overview, pump, reservoir, alarms, trends) wired to PLC 2 too, with
-   Cybersteps branding. Functional but needs the FUXA project rebuilt — a
-   meaningful chunk of work (FUXA editor, by hand or scripted).
+3. **HMI screens — now Aquavia, multi-screen.** Rebranded to "Aquavia /
+   Stadtwerke Aquavia — Pump Station". PLC 2 is wired in as a second Modbus
+   device (12 tags polling live). A new **Reservoir & Chlorine** screen was built
+   (dark control-room theme, 6 live tiles: level, chlorine, turbidity, inflow,
+   outflow, dose) and a **navigation menu** switches Pump Station ↔ Reservoir.
+   **Reservoir + Chlorine trend charts** and **3 alarms** (overspeed, reservoir
+   low, chlorine low) were added; the header alarm badge fires live. Remaining
+   polish: a dedicated full-screen alarms/trends view and a plant "overview"
+   screen, and cleaning the oil-&-gas leftover labels ("DIRTY FILTERS") baked in
+   the pump screen's SVG. The pump + reservoir screens cover the OT 1 demo today.
 4. **Info-device depth.** The S7-1200 answers identification (recon fingerprints
    it); it is not a full S7 server (no data blocks). OPC UA is anonymous/NoSecurity
    and exposes values + a version node, but the recon doesn't yet pull the version
