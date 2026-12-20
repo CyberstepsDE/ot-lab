@@ -16,7 +16,7 @@ Reported identity:
   Serial      : S C-AQ1212C2024
 Listens on TCP 102.
 """
-import os, socket, socketserver, struct, logging
+import os, re, socket, socketserver, struct, logging
 
 logging.basicConfig(level=logging.INFO, format="%(asctime)s s7-1200 %(message)s")
 log = logging.getLogger("s7")
@@ -28,6 +28,7 @@ HW_FW    = os.getenv("S7_HWFW",   "6ES7 212-1AE40-0XB0 ")
 PLANT    = os.getenv("S7_PLANT",  "Aquavia Pump Station")
 SERIAL   = os.getenv("S7_SERIAL", "S C-AQ1212C2024")
 COPYRIGHT= "Original Siemens Equipment"
+SYSNAME  = os.getenv("S7_SYSNAME", "S71200/ET200MP station_1")
 MODNAME  = "CPU 1212C DC/DC/DC"
 S7_FW    = os.getenv("S7_FW", "V 4.2.3")   # basic firmware string
 
@@ -44,36 +45,52 @@ def cotp_cc(src_ref: bytes, dst_ref: bytes) -> bytes:
     return bytes([len(body)]) + body
 
 
-def szl_record_001c(index: int, text: str, length: int) -> bytes:
-    data = text.encode("latin-1")[:length].ljust(length, b"\x00")
-    return struct.pack(">H", index) + data
+def _txt(text: str, length: int) -> bytes:
+    return text.encode("latin-1")[:length].ljust(length, b"\x00")
+
+
+def _fw_tuple(fw: str):
+    """'V 4.2.3' -> (4, 2, 3)."""
+    nums = [int(n) for n in re.findall(r"\d+", fw)[:3]]
+    return tuple((nums + [0, 0, 0])[:3])
+
+
+def build_szl_0011() -> bytes:
+    # SZL-ID 0x0011: module identification. Records are 28 bytes:
+    # index(2) + order number MlfB(20) + BGTyp(2) + Ausbg(2) + Ausbe(2).
+    # Index 1 = module, 6 = basic hardware, 7 = basic firmware. The firmware
+    # version sits in Ausbg/Ausbe as 'V', major, minor, patch - that is what
+    # nmap's s7-info and snap7 read as "Version".
+    major, minor, patch = _fw_tuple(S7_FW)
+    order = MODULE.strip()
+    recs = [
+        (0x0001, order, 0x0000, 0x0000, 0x0000),
+        (0x0006, order, 0x0000, 0x0000, 0x0000),
+        (0x0007, "", 0x0000, 0x5600 | major, (minor << 8) | patch),
+    ]
+    body = b"".join(struct.pack(">H", i) + _txt(t, 20) + struct.pack(">HHH", bg, a, b)
+                    for i, t, bg, a, b in recs)
+    return struct.pack(">HHHH", 0x0011, 0x0000, 28, len(recs)) + body
 
 
 def build_szl_001c() -> bytes:
-    # SZL-ID 0x001C: component identification. Records are index(2) + 34 bytes.
+    # SZL-ID 0x001C: component identification. Records are 34 bytes:
+    # index(2) + text(32). nmap's s7-info reads indexes 1-5 by position.
     records = [
-        (0x0001, MODULE,    32),  # module order number (6ES7 ...) - what recon wants
-        (0x0002, MODNAME,   32),  # name of the module
-        (0x0003, PLANT,     32),  # plant identification
-        (0x0004, COPYRIGHT, 26),
-        (0x0005, SERIAL,    24),
-        (0x0007, MODULE,    32),  # module type name (order number again)
-        (0x000A, S7_FW,     20),  # firmware version string
+        (0x0001, SYSNAME),    # name of the automation system
+        (0x0002, MODNAME),    # name of the module
+        (0x0003, PLANT),      # plant identification
+        (0x0004, COPYRIGHT),
+        (0x0005, SERIAL),     # serial number of the module
+        (0x0007, MODULE),     # module type name (order number) - 07_inventory
+        (0x000A, S7_FW),      # firmware string - 07_inventory reads "V x.y.z"
     ]
-    body = b""
-    count = 0
-    for idx, text, ln in records:
-        if ln != 34:
-            # pad every record to the 34-byte data field
-            body += struct.pack(">H", idx) + text.encode("latin-1")[:34].ljust(34, b"\x00")
-            count += 1
-    # SZL header: id(2), index(2), record length(2)=36, record count(2)
-    header = struct.pack(">HHHH", 0x001C, 0x0000, 36, count)
-    return header + body
+    body = b"".join(struct.pack(">H", i) + _txt(t, 32) for i, t in records)
+    return struct.pack(">HHHH", 0x001C, 0x0000, 34, len(records)) + body
 
 
-def s7_szl_response(pdu_ref: bytes) -> bytes:
-    szl = build_szl_001c()
+def s7_szl_response(pdu_ref: bytes, szl_id: int = 0x001C) -> bytes:
+    szl = build_szl_0011() if szl_id == 0x0011 else build_szl_001c()
     # user data parameter (read SZL ack) + data block
     param = b"\x00\x01\x12\x08\x12\x84\x01\x01\x00\x00\x00\x00"
     data  = b"\xff\x09" + struct.pack(">H", len(szl)) + szl
@@ -82,6 +99,16 @@ def s7_szl_response(pdu_ref: bytes) -> bytes:
                       struct.unpack(">H", pdu_ref)[0], len(param), len(data))
     cotp = b"\x02\xf0\x80"
     return tpkt(cotp + s7h + param + data)
+
+
+def _requested_szl(s7: bytes) -> int:
+    """SZL-ID asked for in a userdata Read-SZL request (0x001C if unclear)."""
+    try:
+        parlen = struct.unpack(">H", s7[6:8])[0]
+        data = s7[10 + parlen:]          # ff 09 00 04 <szl id> <index>
+        return struct.unpack(">H", data[4:6])[0]
+    except Exception:
+        return 0x001C
 
 
 class S7Handler(socketserver.BaseRequestHandler):
@@ -110,8 +137,9 @@ class S7Handler(socketserver.BaseRequestHandler):
                         if rosctr == 0x01:   # Job - setup communication
                             self.request.sendall(self._setup_ack(pdu_ref))
                         elif rosctr == 0x07: # Userdata - SZL read
-                            self.request.sendall(s7_szl_response(pdu_ref))
-                            log.info("%s read SZL (identification served)", peer)
+                            szl_id = _requested_szl(s7)
+                            self.request.sendall(s7_szl_response(pdu_ref, szl_id))
+                            log.info("%s read SZL 0x%04x (identification served)", peer, szl_id)
         except (ConnectionResetError, BrokenPipeError):
             pass
         except Exception as e:
