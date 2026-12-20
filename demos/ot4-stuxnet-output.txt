@@ -1,0 +1,57 @@
+# OT 4 demo output (Stuxnet-style), captured 2026-12-20 on the Aquavia lab
+# ./lab scenario stuxnet, then ./lab attack 01_recon.py (first read, 20:09:43)
+
+==============================================================
+  Modbus Recon - Pump Station  10.10.1.10:502
+==============================================================
+[+] Connected - NO authentication required
+
+  ──────────────────────────────────────────────────────────────
+    PUMP STATUS
+  ──────────────────────────────────────────────────────────────
+  Pump 1       RUNNING     Speed:   50% (set:50)  V1=O V2=O V3=C
+  Pump 2       STOPPED     Speed:    0% (set:50)  V1=C V2=C V3=O
+
+  ──────────────────────────────────────────────────────────────
+    PROCESS VALUES  (read-only, computed by PLC)
+  ──────────────────────────────────────────────────────────────
+  Register     Variable               Value
+  --------------------------------------------------
+  IR[1]        pressure_in            2758 mbar
+  IR[2]        pressure_out           3208 mbar
+  IR[3]        flow_rate_in           35 L/s
+  IR[4]        flow_rate_out          35 L/s
+  IR[5]        temp_in                15 °C
+  IR[6]        temp_out               15 °C
+
+  ──────────────────────────────────────────────────────────────
+    ATTACK SURFACE  (writable with no credentials)
+  ──────────────────────────────────────────────────────────────
+  Register     Variable               Current    Impact
+  --------------------------------------------------------------
+  Coil[0]      pump1_start            True       Write False → stop pump 1
+  Coil[8]      pump2_start            False      Write False → stop pump 2
+  HR[10]       pump1_speed_in         50         Write 9999 → overspeed pump 1
+  HR[20]       pump2_speed_in         50         Write 9999 → overspeed pump 2
+
+  Next steps:
+  • python3 scripts/02_stop_pumps.py   - emergency stop attack
+  • python3 scripts/03_overspeed.py    - overspeed attack
+  • python3 scripts/05_mitm.py         - ARP spoof + intercept
+
+
+# 01_recon.py does not print pump 1's own registers (IR 10-12). Read them directly
+# (pump 1 had been stopped by another client in between, so it was started again
+#  with coil 0 = True; the temp then climbs from 47 C to the 90 C cap):
+20:12:54  (3 s after start)
+  pump1_start=True  IR[10] pump1_speed_out = 50 %   IR[11] pump1_temp = 47 C   IR[12] pump1_pressure = 3208 mbar
+20:13:51  (one minute later)
+  pump1_start=True  IR[10] pump1_speed_out = 50 %   IR[11] pump1_temp = 90 C   IR[12] pump1_pressure = 3208 mbar
+
+# Same read after ./lab scenario default (the approved program):
+  pump1_start=True  IR[10] pump1_speed_out = 50 %   IR[11] pump1_temp = 55 C   IR[12] pump1_pressure = 3208 mbar
+
+# Historian (http://localhost:8086/api/series?tag=...): default program held 55 C at 50 %;
+# after the tampered program loads, speed still reads 50 but temp sits at 90 C.
+pump1_speed:      50 50 50 50 50 50 50
+pump1_motor_temp: 55 55 19 73 90 90 90
