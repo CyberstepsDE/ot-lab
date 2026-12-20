@@ -57,6 +57,7 @@ services:
     image: ${IMAGE_PREFIX:-otlab/}plc2:${IMAGE_TAG:-dev}
     environment: { FW_GW: 10.10.1.2, PLC2_FW: "${PLC2_FW:-1.4.2}" }
     command: sh -c "otlab-route; python /app/plc2.py"
+    volumes: [ "plc2-state:/state" ]   # process state survives ./lab patch plc2
     networks: { field: { ipv4_address: 10.10.1.11 } }
 
   s7:
@@ -192,3 +193,6 @@ services:
     tty: true
     stdin_open: true
     restart: unless-stopped
+
+volumes:
+  plc2-state:

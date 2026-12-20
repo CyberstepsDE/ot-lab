@@ -35,10 +35,22 @@ MODBUS MAP (slave id 1)
 
 Device identity (FC43/14): vendor "Aquavia", product "AQ-RTU-200", fw given.
 """
-import os, threading, time, random, logging
+import os, json, threading, time, random, logging
 from pymodbus.datastore import ModbusSequentialDataBlock, ModbusSlaveContext, ModbusServerContext
 from pymodbus.device import ModbusDeviceIdentification
 from pymodbus.server import StartTcpServer
+
+
+# pymodbus 3.6.9 waits for >= 9 bytes before it decodes a Modbus/TCP frame, so a
+# request with no data (FC17 Report Slave ID: MBAP + function code = 8 bytes)
+# is never answered and nmap's modbus-discover hangs. Accept 8-byte frames.
+from pymodbus.message.socket import MessageSocket as _MS
+_orig_decode = _MS.decode
+def _decode_short_ok(self, data):
+    if len(data) == 8 and int.from_bytes(data[4:6], "big") == 2:
+        return 8, int.from_bytes(data[0:2], "big"), int(data[6]), data[7:8]
+    return _orig_decode(self, data)
+_MS.decode = _decode_short_ok
 
 logging.basicConfig(level=logging.INFO, format="%(asctime)s plc2 %(message)s")
 log = logging.getLogger("plc2")
@@ -60,6 +72,39 @@ store.setValues(3, 0, [750, 50, 1, 1])        # HR0..3
 store.setValues(1, 0, [1])                    # coil 0 master_enable
 _level = 600.0        # start at 60.0 %
 _residual = 48.0      # 0.48 mg/L x100
+
+# Process state survives a container restart/recreate (e.g. `./lab patch plc2`):
+# a real reservoir does not jump back to 60 % because its RTU rebooted. The file
+# lives on the plc2-state volume; `./lab reset` (down -v) wipes it.
+STATE_FILE = os.getenv("PLC2_STATE", "/state/plc2.json")
+
+
+def load_state():
+    global _level, _residual
+    try:
+        with open(STATE_FILE) as fh:
+            st = json.load(fh)
+        _level = float(st["level"]); _residual = float(st["residual"])
+        store.setValues(3, 0, [int(v) for v in st["hr"]][:4])
+        store.setValues(1, 0, [int(st.get("enable", 1))])
+        log.info("resumed process state: level %.1f %%, chlorine %.2f mg/L",
+                 _level / 10, _residual / 100)
+    except FileNotFoundError:
+        pass
+    except Exception as e:
+        log.warning("state file unreadable, starting fresh: %s", e)
+
+
+def save_state():
+    try:
+        tmp = STATE_FILE + ".tmp"
+        with open(tmp, "w") as fh:
+            json.dump({"level": _level, "residual": _residual,
+                       "hr": store.getValues(3, 0, 4),
+                       "enable": store.getValues(1, 0, 1)[0]}, fh)
+        os.replace(tmp, STATE_FILE)
+    except OSError:
+        pass   # no volume mounted: run without persistence
 
 
 def physics_loop():
@@ -109,6 +154,7 @@ def physics_loop():
             store.setValues(2, 0, [
                 valve_open, dosing, 1 if _level < 200 else 0, 1 if _level > 950 else 0,
             ])
+            save_state()
         except Exception as e:  # keep the device alive for the lab
             log.warning("physics: %s", e)
         time.sleep(1.0)
@@ -122,6 +168,7 @@ def main():
     ident.ProductName = "Aquavia Reservoir RTU"
     ident.ModelName = "AQ-RTU-200"
     ident.MajorMinorRevision = FW
+    load_state()
     threading.Thread(target=physics_loop, daemon=True).start()
     log.info("PLC2 reservoir/chlorine on :%d (fw %s)", PORT, FW)
     StartTcpServer(context=context, identity=ident, address=("0.0.0.0", PORT))
