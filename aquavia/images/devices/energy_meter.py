@@ -18,6 +18,18 @@ from pymodbus.datastore import ModbusSequentialDataBlock, ModbusSlaveContext, Mo
 from pymodbus.device import ModbusDeviceIdentification
 from pymodbus.server import StartTcpServer
 
+
+# pymodbus 3.6.9 waits for >= 9 bytes before it decodes a Modbus/TCP frame, so a
+# request with no data (FC17 Report Slave ID: MBAP + function code = 8 bytes)
+# is never answered and nmap's modbus-discover hangs. Accept 8-byte frames.
+from pymodbus.message.socket import MessageSocket as _MS
+_orig_decode = _MS.decode
+def _decode_short_ok(self, data):
+    if len(data) == 8 and int.from_bytes(data[4:6], "big") == 2:
+        return 8, int.from_bytes(data[0:2], "big"), int(data[6]), data[7:8]
+    return _orig_decode(self, data)
+_MS.decode = _decode_short_ok
+
 logging.basicConfig(level=logging.INFO, format="%(asctime)s meter %(message)s")
 log = logging.getLogger("meter")
 
