@@ -1,0 +1,67 @@
+name: amd64 verify
+
+# Native amd64 verification of the Aquavia OT teaching lab.
+# GitHub's ubuntu-latest runners are amd64 with Docker + Compose preinstalled,
+# which is the platform students run (Kali amd64) - so this confirms the lab
+# builds and runs natively, not only under arm64 emulation.
+
+on:
+  push:
+    branches: [rebuild-own-lab]
+    paths-ignore:
+      - 'demos/**'
+      - 'screenshots/**'
+      - '**/*.md'
+  workflow_dispatch:
+
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Environment
+        run: |
+          uname -m
+          docker version
+          docker compose version
+
+      - name: Make lab executable
+        run: chmod +x lab aquavia/lab.sh attacker/scripts/*.py || true
+
+      - name: Start the plant
+        run: ./lab start
+
+      - name: Status
+        run: ./lab status
+
+      - name: Selftest (auto-start, interlock, segmentation, stuxnet logic)
+        run: ./lab selftest
+
+      - name: MITM re-verify on amd64 (best effort)
+        continue-on-error: true
+        run: |
+          set -x
+          ./lab scenario ot3-insider
+          # Run the NFQUEUE MITM in the background tampering the speed write, then
+          # confirm the HMI still reads the old speed while the attack is live.
+          timeout 40 ./lab attack 05_mitm.py --iface eth0 --mode tamper --speed 9999 &
+          MPID=$!
+          sleep 25
+          echo "=== HMI-visible speed during MITM (expect unchanged / operator fooled) ==="
+          ./lab status || true
+          kill $MPID 2>/dev/null || true
+          wait $MPID 2>/dev/null || true
+          ./lab scenario default
+
+      - name: Diagnostics on failure
+        if: failure()
+        run: |
+          ./lab status || true
+          docker ps -a || true
+          docker compose -f aquavia/docker-compose.yml logs --tail 80 || true
+
+      - name: Stop the plant
+        if: always()
+        run: ./lab stop || true
