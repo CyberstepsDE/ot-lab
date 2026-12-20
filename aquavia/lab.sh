@@ -246,7 +246,7 @@ cmd_selftest(){
   local blocked; blocked=$(_mb_read $PLC1 ir 10)
   _expect "hardened: firewall blocks attacker(IT)->field PLC" "[ \"$blocked\" = ERR ]" "$blocked"
 
-  echo "-- restoring default --"; cmd_scenario default >/dev/null
+  echo "-- restoring default --"; cmd_scenario default >/dev/null 2>&1 || c_dim "  (restore to default scenario warned; not a test failure)"
   echo
   [ $fail -eq 0 ] && c_green "SELFTEST PASSED" || { c_red "SELFTEST HAD FAILURES"; return 1; }
 }
