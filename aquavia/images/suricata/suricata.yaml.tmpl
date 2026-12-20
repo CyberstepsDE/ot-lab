@@ -1,0 +1,93 @@
+%YAML 1.1
+---
+# Aquavia IDS sensor - deliberately small Suricata 7 config (lean on RAM).
+# Only what the OT demos need: Modbus parsing, our own rules, fast.log + eve.json.
+
+vars:
+  address-groups:
+    HMI: "[10.10.1.5,10.10.2.20]"      # FUXA HMI: field NIC + control NIC
+    PLC_NET: "[10.10.1.10,10.10.1.11]" # PLC 1 (OpenPLC) + PLC 2
+    FIELD_NET: "10.10.1.0/24"
+    CONTROL_NET: "10.10.2.0/24"
+    HOME_NET: "[10.10.0.0/16]"
+    EXTERNAL_NET: "!$HOME_NET"
+  port-groups:
+    MODBUS_PORTS: "502"
+
+default-rule-path: /etc/otlab/rules
+rule-files:
+  - aquavia.rules
+classification-file: /etc/suricata/classification.config
+reference-config-file: /etc/suricata/reference.config
+threshold-file: /etc/suricata/threshold.config
+
+default-log-dir: /var/log/suricata
+outputs:
+  - fast:
+      enabled: yes
+      filename: fast.log
+      append: yes
+  - eve-log:
+      enabled: yes
+      filetype: regular
+      filename: eve.json
+      types:
+        - alert:
+            metadata: yes
+            tagged-packets: no
+
+logging:
+  default-log-level: notice
+  outputs:
+    - console:
+        enabled: yes
+    - file:
+        enabled: yes
+        level: info
+        filename: suricata.log
+
+af-packet:
+@AF_PACKET@
+
+app-layer:
+  protocols:
+    modbus:
+      enabled: yes
+      detection-ports:
+        dp: 502
+      stream-depth: 0
+    # everything we do not need stays off (saves RAM/CPU)
+    http: { enabled: no }
+    tls: { enabled: no }
+    dns: { tcp: { enabled: no }, udp: { enabled: no } }
+    smb: { enabled: no }
+    ftp: { enabled: no }
+    ssh: { enabled: no }
+    smtp: { enabled: no }
+    dnp3: { enabled: no }
+    enip: { enabled: no }
+
+# lean memory settings (the plant is tiny)
+max-pending-packets: 256
+stats:
+  enabled: no
+detect:
+  profile: low
+  sgh-mpm-context: single
+flow:
+  memcap: 16mb
+  hash-size: 4096
+  prealloc: 1000
+stream:
+  memcap: 16mb
+  checksum-validation: no       # veth offload leaves checksums unset
+  midstream: true               # pick up HMI sessions that started before the sensor
+  reassembly:
+    memcap: 32mb
+    depth: 1mb
+defrag:
+  memcap: 4mb
+host:
+  memcap: 4mb
+  hash-size: 1024
+  prealloc: 100

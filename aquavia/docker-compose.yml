@@ -194,5 +194,19 @@ services:
     stdin_open: true
     restart: unless-stopped
 
+  # ---- IDS sensor (OT 3 defend / OT 7 monitoring) ----------
+  # OFF by default (profile "ids"); ./lab scenario ot3-hardened | ot7-monitor
+  # turns it on. Runs in the Docker HOST network namespace and sniffs the field
+  # + control bridges, so it sees container-to-container traffic (HMI->PLC,
+  # attacker->PLC). See images/suricata/entrypoint.sh. ~16-40 MiB RAM.
+  suricata:
+    image: ${IMAGE_PREFIX:-otlab/}suricata:${IMAGE_TAG:-dev}
+    container_name: aquavia-suricata
+    profiles: [ids]
+    network_mode: host
+    cap_add: [NET_ADMIN, NET_RAW, SYS_NICE]
+    mem_limit: 256m
+    restart: unless-stopped
+
 volumes:
   plc2-state:

@@ -1,0 +1,52 @@
+# ======================================================================
+# Stadtwerke Aquavia - OT detection rules (Suricata 7, Modbus app-layer)
+#
+# Variables come from suricata.yaml:
+#   $HMI      = 10.10.1.5, 10.10.2.20  (the only host that should WRITE)
+#   $PLC_NET  = 10.10.1.10, 10.10.1.11 (PLC 1 pump station, PLC 2 reservoir)
+#   $FIELD_NET = 10.10.1.0/24
+#
+# Read a rule like a sentence:
+#   alert modbus <from> -> <to> 502 (msg; what to match; sid)
+# Note: traffic the firewall routes in from IT/DMZ arrives on the field
+# network with the firewall's address 10.10.1.2 (it NATs), so "not the
+# HMI" also catches anything coming from another zone.
+# ATT&CK for ICS ids are in each rule's metadata.
+# ======================================================================
+
+# --- 1. Rogue writes: a Modbus WRITE whose source is not the HMI ---------
+
+# FC5 / FC15 write coil(s): start/stop commands (02_stop_pumps.py)
+alert modbus !$HMI any -> $PLC_NET 502 (msg:"AQUAVIA OT rogue Modbus write to COILS (FC5/FC15) - pump start/stop not from HMI"; modbus: access write coils; metadata: attack_id T0855, attack_name Unauthorized_Command_Message; priority:1; sid:9000101; rev:1;)
+
+# FC6 / FC16 write holding register(s): setpoints (03_overspeed.py)
+alert modbus !$HMI any -> $PLC_NET 502 (msg:"AQUAVIA OT rogue Modbus write to HOLDING registers (FC6/FC16) - setpoint change not from HMI"; modbus: access write holding; metadata: attack_id T0836, attack_name Modify_Parameter; priority:1; sid:9000102; rev:1;)
+
+# FC22 mask write register / FC23 read-write multiple registers: rare, also writes
+alert modbus !$HMI any -> $PLC_NET 502 (msg:"AQUAVIA OT rogue Modbus mask/read-write (FC22/FC23) not from HMI"; modbus: function 22; metadata: attack_id T0855, attack_name Unauthorized_Command_Message; priority:1; sid:9000103; rev:1;)
+alert modbus !$HMI any -> $PLC_NET 502 (msg:"AQUAVIA OT rogue Modbus mask/read-write (FC22/FC23) not from HMI"; modbus: function 23; metadata: attack_id T0855, attack_name Unauthorized_Command_Message; priority:1; sid:9000104; rev:1;)
+
+# --- 2. Dangerous value, whoever sends it --------------------------------
+
+# Pump speed setpoint above 100 % (FC6 to holding register 10 = pump 1,
+# 20 = pump 2): fires even if the HMI itself (or a MITM posing as it) sends it.
+# GOTCHA: Suricata numbers Modbus registers from 1, the protocol from 0, so
+# on-wire register 10 is "address 11" here (and 20 is "address 21").
+alert modbus any any -> 10.10.1.10 502 (msg:"AQUAVIA OT pump 1 speed setpoint > 100% (overspeed)"; modbus: access write holding, address 11, value >100; metadata: attack_id T0836, attack_name Modify_Parameter; priority:1; sid:9000111; rev:1;)
+alert modbus any any -> 10.10.1.10 502 (msg:"AQUAVIA OT pump 2 speed setpoint > 100% (overspeed)"; modbus: access write holding, address 21, value >100; metadata: attack_id T0836, attack_name Modify_Parameter; priority:1; sid:9000112; rev:1;)
+
+# --- 3. Recon -------------------------------------------------------------
+
+# FC43 (Read Device Identification) / FC17 (Report Server ID): fingerprinting
+# (nmap modbus-discover, 01_recon.py, 07_inventory.py). The HMI never asks this.
+alert modbus !$HMI any -> $FIELD_NET 502 (msg:"AQUAVIA OT Modbus device identification request (FC43) - fingerprinting"; modbus: function 43; metadata: attack_id T0888, attack_name Remote_System_Information_Discovery; priority:2; sid:9000121; rev:1;)
+alert modbus !$HMI any -> $FIELD_NET 502 (msg:"AQUAVIA OT Modbus report server ID (FC17) - fingerprinting"; modbus: function 17; metadata: attack_id T0888, attack_name Remote_System_Information_Discovery; priority:2; sid:9000122; rev:1;)
+
+# Many new TCP connections (SYN) from one host to the field in 10 s: scan.
+# 'threshold: type both' = alert once per window after the count is reached.
+alert tcp !$HMI any -> $FIELD_NET any (msg:"AQUAVIA OT possible port scan of the field network"; flow: to_server; flags:S,12; threshold: type both, track by_src, count 30, seconds 10; metadata: attack_id T0846, attack_name Remote_System_Discovery; priority:2; sid:9000131; rev:1;)
+
+# --- 4. Flood -------------------------------------------------------------
+
+# Connection flood against a PLC's Modbus port (06_dos.py)
+alert tcp any any -> $PLC_NET 502 (msg:"AQUAVIA OT Modbus connection flood against a PLC (DoS)"; flow: to_server; flags:S,12; threshold: type both, track by_src, count 100, seconds 5; metadata: attack_id T0814, attack_name Denial_of_Service; priority:1; sid:9000141; rev:1;)

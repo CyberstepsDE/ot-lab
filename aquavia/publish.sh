@@ -14,7 +14,7 @@ TAG="${IMAGE_TAG:-1.0}"
 REG="ghcr.io/${OWNER}/${REPO}"
 PUSH=0; [ "${1:-}" = "--push" ] && PUSH=1
 
-IMAGES=(plc plc2 devices historian ews firewall hmi attacker)
+IMAGES=(plc plc2 devices historian ews firewall hmi attacker suricata)
 echo "Target registry: ${REG}/<image>:${TAG}  (linux/amd64)"
 echo
 
@@ -38,6 +38,7 @@ for img in "${IMAGES[@]}"; do
     firewall) ctx="$HERE/images/firewall";;
     hmi) ctx="$HERE/images/hmi";;
     attacker) ctx="$HERE/attacker";;
+    suricata) ctx="$HERE/images/suricata";;
   esac
   run docker buildx build --platform linux/amd64 -t "${REG}/${img}:${TAG}" "$ctx" --push
 done
