@@ -99,3 +99,36 @@ OT 1, OT 2, OT 3 (incl. the MITM) and OT 4 can be demoed on this lab today on
 arm64. Before the decks are finalised: confirm one amd64/Kali run, and rebuild
 the FUXA screens for Aquavia (item 3) if the decks lean on the control-room
 visuals. Everything else on the list is polish that can land alongside the decks.
+
+## Post-rebuild fixes (2026-12-20)
+
+Fixed from the OT 2 demo-capture findings (branch `rebuild-own-lab`):
+
+- **nmap `modbus-discover`** now returns cleanly against the Python Modbus
+  devices (was hanging): pymodbus 3.6.9 dropped the 8-byte FC17 frame; the meter
+  and PLC 2 now answer Report Slave ID.
+- **nmap `s7-info`** shows **Version 4.2.3** (was 32.80.117): the fake S7 now
+  serves a real SZL 0x0011 basic-firmware record and 34-byte 0x001C records.
+- **`./lab patch plc2`** no longer resets the reservoir sim — PLC 2 keeps its
+  process state on a volume across the restart (FUXA no longer jumps 73 %→60 %).
+- **Inventory** skips the Docker gateway `10.10.1.1`; camera/UPS/etc. no longer
+  leak the `Werkzeug` Server header.
+- **Units** aligned to **mbar** (pressure) and **L/s** (flow) across the ST
+  program, `./lab status`, the attack scripts and the FUXA gauges (were kPa).
+- **`lab.sh`** heredoc Modbus reads run under a watchdog (two outages came from
+  these hanging); `./lab attack` works without a TTY; `selftest` now has 12
+  checks (adds nmap modbus-discover, nmap s7-info, patch-keeps-state).
+- **RAM:** the whole plant is ~360 MiB — keep Colima at **4 GB**, never 10 GB on
+  a 16 GB Mac.
+
+Demo docs: `demos/` now has one doc per course demo, with verified commands,
+expected output and screenshots; the deck slides link to them.
+
+### Deck screenshots to re-shoot
+- OT 2 **nmap s7-info**: any slide showing `32.80.117` → now `Version: 4.2.3`.
+- OT 2 **nmap modbus-discover**: previously a timeout → now returns the Janitza /
+  Aquavia device identification.
+- OT 2 **inventory**: no longer lists `10.10.1.1 [OpenPLC-web]`.
+- OT 1 / status / recon: any gauge or line quoting **kPa** or **m³/h** → now
+  **mbar** / **L/s**.
+- OT 2 **patch**: the FUXA reservoir no longer drops ~13 points after the patch.

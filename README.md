@@ -17,6 +17,16 @@ Full documentation: **[`aquavia/README.md`](aquavia/README.md)**.
 - OpenPLC web IDE (PLC 1): http://localhost:8080 (`openplc`/`openplc`)
 - Historian: http://localhost:8086
 
+## Demos
+
+Per-session walkthroughs (commands, expected output, screenshots) live in
+**[`demos/`](demos/)** — one doc per course demo; the deck slides link to them.
+
+## Resource use
+
+The whole plant is ~360 MiB RAM idle. Colima needs only **4 GB** — do **not**
+raise it to 10 GB on a 16 GB Mac (`colima start --cpu 4 --memory 4`).
+
 The plant follows the Purdue model (IT / DMZ / Control / Field) with a firewall
 you harden, two PLCs (OpenPLC pump + Python reservoir/chlorine), info-only
 devices with real vendor/firmware banners for the inventory exercise, a

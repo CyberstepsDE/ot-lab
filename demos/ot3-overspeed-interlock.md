@@ -18,5 +18,5 @@ obeys a 9999 setpoint because nothing limits it.
 ./lab attack 03_overspeed.py --pump 1 --speed 9999
 ```
 
-Now the actual speed is clamped to 60 % and an overspeed alarm is raised — the
+Now the actual speed is clamped to ≤60 % and an overspeed alarm is raised — the
 same attack no longer reaches the motor. Restore with `./lab scenario default`.
