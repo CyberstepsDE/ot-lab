@@ -55,7 +55,7 @@ services:
     container_name: aquavia-plc2
     hostname: plc2
     image: ${IMAGE_PREFIX:-otlab/}plc2:${IMAGE_TAG:-dev}
-    environment: { FW_GW: 10.10.1.2, PLC2_FW: "1.4.2" }
+    environment: { FW_GW: 10.10.1.2, PLC2_FW: "${PLC2_FW:-1.4.2}" }
     command: sh -c "otlab-route; python /app/plc2.py"
     networks: { field: { ipv4_address: 10.10.1.11 } }
 
@@ -63,7 +63,7 @@ services:
     <<: *pydev
     container_name: aquavia-s7
     hostname: s7-1200
-    environment: { FW_GW: 10.10.1.2 }
+    environment: { FW_GW: 10.10.1.2, S7_FW: "${S7_FW:-V 4.2.3}" }
     command: sh -c "otlab-route; python /app/s7_1200.py"
     networks: { field: { ipv4_address: 10.10.1.20 } }
 
@@ -71,7 +71,7 @@ services:
     <<: *pydev
     container_name: aquavia-meter
     hostname: energy-meter
-    environment: { FW_GW: 10.10.1.2, METER_FW: "2.1" }
+    environment: { FW_GW: 10.10.1.2, METER_FW: "${METER_FW:-2.1}" }
     command: sh -c "otlab-route; python /app/energy_meter.py"
     networks: { field: { ipv4_address: 10.10.1.21 } }
 
@@ -91,7 +91,7 @@ services:
       FW_GW: 10.10.1.2
       DEV_VENDOR: AXIS
       DEV_MODEL: P1375 Network Camera
-      DEV_FW: "10.12.114"
+      DEV_FW: "${CAM_FW:-10.12.114}"
       DEV_SERVER: Boa/0.94.14rc21
       DEV_KIND: camera
       HTTP_PORT: "80"

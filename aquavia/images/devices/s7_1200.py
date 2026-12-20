@@ -29,7 +29,7 @@ PLANT    = os.getenv("S7_PLANT",  "Aquavia Pump Station")
 SERIAL   = os.getenv("S7_SERIAL", "S C-AQ1212C2024")
 COPYRIGHT= "Original Siemens Equipment"
 MODNAME  = "CPU 1212C DC/DC/DC"
-VERSION  = (4, 2, 3)   # basic firmware V4.2.3
+S7_FW    = os.getenv("S7_FW", "V 4.2.3")   # basic firmware string
 
 
 def tpkt(payload: bytes) -> bytes:
@@ -58,7 +58,7 @@ def build_szl_001c() -> bytes:
         (0x0004, COPYRIGHT, 26),
         (0x0005, SERIAL,    24),
         (0x0007, MODULE,    32),  # module type name (order number again)
-        (0x000A, "V 4.2.3", 20),  # firmware version string
+        (0x000A, S7_FW,     20),  # firmware version string
     ]
     body = b""
     count = 0
@@ -139,6 +139,6 @@ class Server(socketserver.ThreadingTCPServer):
 
 
 if __name__ == "__main__":
-    log.info("fake S7-1200 (%s FW V%d.%d.%d) on :%d", MODULE.strip(), *VERSION, PORT)
+    log.info("fake S7-1200 (%s FW %s) on :%d", MODULE.strip(), S7_FW, PORT)
     with Server(("0.0.0.0", PORT), S7Handler) as srv:
         srv.serve_forever()

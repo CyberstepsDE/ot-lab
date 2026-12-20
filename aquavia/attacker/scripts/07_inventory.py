@@ -79,7 +79,10 @@ def s7_identify(ip):
         s.send(szl); data = s.recv(1024); s.close()
         text = data.decode("latin-1", "ignore")
         order = re.search(r"(6ES7[ 0-9A-Za-z\-]+)", text)
-        return {"S7-Module": order.group(1).strip() if order else "S7 device (identification served)"}
+        fw = re.search(r"(V ?\d+\.\d+\.\d+)", text)
+        out = {"S7-Module": order.group(1).strip() if order else "S7 device (identification served)"}
+        if fw: out["S7-FW"] = fw.group(1).strip()
+        return out
     except Exception:
         return None
 

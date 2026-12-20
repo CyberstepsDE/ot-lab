@@ -144,17 +144,68 @@ _plc_program(){ # st-filename (already in the image's st_files_default)
   c_red "PLC1 did not come back on Modbus"; return 1
 }
 
+# ---- device firmware versions (OT 2 patch demo) ----------
+# compose reads $HERE/.env, so a patched version persists until cleared.
+_env_set(){ local k="$1" v="$2" f="$HERE/.env"; touch "$f"; grep -v "^${k}=" "$f" 2>/dev/null > "$f.tmp" || true; mv "$f.tmp" "$f"; echo "${k}=${v}" >> "$f"; }
+_env_clear_versions(){ local f="$HERE/.env"; [ -f "$f" ] && { sed -i.bak '/^METER_FW=/d;/^PLC2_FW=/d;/^S7_FW=/d;/^CAM_FW=/d' "$f"; rm -f "$f.bak"; }; }
+
+# patch a field device in a maintenance window: set its NEW firmware and
+# recreate it, so 07_inventory shows the version change. OLD -> NEW:
+#   meter METER_FW 2.1->2.3   plc2 PLC2_FW 1.4.2->1.5.0
+#   s7 S7_FW V4.2.3->V4.6.1   camera CAM_FW 10.12.114->11.11.73
+cmd_patch(){
+  local dev="${1:-}" svc key new
+  [ -z "$dev" ] && { echo "patch <meter|plc2|s7|camera|all>   apply the new firmware (maintenance window)"; return; }
+  if [ "$dev" = all ]; then for d in meter plc2 s7 camera; do cmd_patch "$d"; done; return; fi
+  case "$dev" in
+    meter)  svc=meter;  key=METER_FW; new="2.3";;
+    plc2)   svc=plc2;   key=PLC2_FW;  new="1.5.0";;
+    s7)     svc=s7;     key=S7_FW;    new="V 4.6.1";;
+    camera) svc=camera; key=CAM_FW;   new="11.11.73";;
+    *) c_red "unknown device: $dev (meter|plc2|s7|camera|all)"; return 1;;
+  esac
+  c_dim "maintenance window: taking $dev down, installing $new ..."
+  _env_set "$key" "$new"
+  $COMPOSE up -d --force-recreate "$svc" >/dev/null 2>&1
+  sleep 4
+  c_green "patched $dev -> $key=$new (device recreated; re-run ./lab attack 07_inventory.py to see it)"
+}
+
+# capture traffic to a pcap in ./captures/ (Wireshark on the Kali VM).
+# Runs tcpdump inside a participant's network namespace, so it sees the
+# unicast Modbus that a plain sniffer on a switched bridge would miss.
+cmd_capture(){
+  local net="${1:-}" secs="${2:-20}" target="${3:-}"
+  [ -z "$net" ] && { echo "capture <field|control|dmz|it> [seconds] [container]   write a pcap to ./captures/"; return; }
+  if [ -z "$target" ]; then
+    case "$net" in
+      field)   target=aquavia-plc1;;       # all Modbus to/from PLC 1
+      control) target=aquavia-hmi;;
+      dmz)     target=aquavia-historian;;
+      it)      target=aquavia-attacker;;
+      *) c_red "unknown net: $net (field|control|dmz|it)"; return 1;;
+    esac
+  fi
+  mkdir -p "$HERE/../captures"
+  local out="${net}-$(date +%Y%m%d-%H%M%S).pcap"
+  c_dim "capturing ${secs}s on ${target} -> captures/$out  (Ctrl+C-safe)"
+  docker run --rm --net "container:$target" -v "$HERE/../captures":/caps otlab/attacker:dev \
+    tcpdump -i any -w "/caps/$out" -G "$secs" -W 1 2>/dev/null || { c_red "capture failed (is the lab up?)"; return 1; }
+  c_green "wrote captures/$out   open in Wireshark; filter: tcp.port==502 (Modbus)"
+}
+
 cmd_scenario(){
   local name="${1:-}"
   case "$name" in
-    default)             _plc_program aquavia_pump.st; FW_RULESET=permissive $COMPOSE up -d firewall; docker compose -f "$HERE/docker-compose.yml" up -d --force-recreate attacker >/dev/null 2>&1; ;;
+    default)             _env_clear_versions; _plc_program aquavia_pump.st; FW_RULESET=permissive $COMPOSE up -d firewall; docker compose -f "$HERE/docker-compose.yml" up -d --force-recreate attacker >/dev/null 2>&1; ;;
     ot3-hardened|ot8-blue) _plc_program aquavia_pump_hardened.st; FW_RULESET=segmented $COMPOSE up -d firewall; c_green "interlock + segmented firewall active"; ;;
     stuxnet|ot4)         _plc_program aquavia_pump_stuxnet.st; c_green "tampered program: HMI shows normal, motor overheats"; ;;
     ot3-insider)         docker compose -f "$HERE/docker-compose.yml" -f "$HERE/docker-compose.insider.yml" up -d attacker >/dev/null 2>&1; c_green "attacker now ON the field network (10.10.1.100, iface eth0) for MITM"; c_dim "  run: ./lab attack 05_mitm.py --iface eth0 --mode tamper --speed 9999"; ;;
-    ot2-old-firmware)    FW_RULESET=permissive $COMPOSE up -d firewall; c_green "old-firmware inventory state (devices advertise old versions)"; ;;
+    ot2-old-firmware)    _env_clear_versions; FW_RULESET=permissive $COMPOSE up -d --force-recreate firewall meter plc2 s7 camera >/dev/null 2>&1; c_green "old-firmware state: meter 2.1, plc2 1.4.2, s7 V4.2.3, camera 10.12.114 (run ./lab patch <dev> to update)"; ;;
+    ot2-patched)         cmd_patch all; ;;
     ot7-monitor)         c_dim "monitoring overlay (Suricata/Zeek) is documented in overlays/ - see README"; ;;
     ot6-integrator-update) _plc_program aquavia_pump_stuxnet.st; c_green "an 'integrator update' with a hidden change is loaded (review it in OT 6)"; ;;
-    "")   echo "scenarios: default ot2-old-firmware ot3-insider ot3-hardened ot6-integrator-update ot7-monitor ot8-blue stuxnet"; ;;
+    "")   echo "scenarios: default ot2-old-firmware ot2-patched ot3-insider ot3-hardened ot6-integrator-update ot7-monitor ot8-blue stuxnet"; ;;
     *)    c_red "unknown scenario: $name"; exit 1; ;;
   esac
 }
@@ -207,7 +258,9 @@ case "${1:-}" in
   status) cmd_status ;;
   logs) shift; cmd_logs "$@" ;;
   scenario) shift; cmd_scenario "$@" ;;
+  patch) shift; cmd_patch "$@" ;;
+  capture) shift; cmd_capture "$@" ;;
   attack) shift; cmd_attack "$@" ;;
   selftest) cmd_selftest ;;
-  *) echo "usage: lab {start|stop|reset|status|logs [svc]|scenario <name>|attack <script> [args]|selftest}"; exit 1 ;;
+  *) echo "usage: lab {start|stop|reset|status|logs [svc]|scenario <name>|patch <device>|capture <net> [secs]|attack <script> [args]|selftest}"; exit 1 ;;
 esac
