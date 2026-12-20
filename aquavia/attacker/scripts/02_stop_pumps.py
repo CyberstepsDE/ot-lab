@@ -33,7 +33,7 @@ def show_state(client, label):
     col2 = Fore.GREEN if running2 else Fore.RED
     print(f"  {label:<20} Pump1: {col1}{'RUN' if running1 else 'STOP'}{Style.RESET_ALL}  "
           f"Pump2: {col2}{'RUN' if running2 else 'STOP'}{Style.RESET_ALL}  "
-          f"Flow in: {flow_in} m³/h  Flow out: {flow_out} m³/h")
+          f"Flow in: {flow_in} L/s  Flow out: {flow_out} L/s")
 
 
 def main():

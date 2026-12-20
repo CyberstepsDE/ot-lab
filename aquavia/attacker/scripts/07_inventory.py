@@ -110,6 +110,8 @@ def opcua_identify(ip):
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--net", default=os.getenv("FIELD_NET", "10.10.1"))
+    ap.add_argument("--all", action="store_true",
+                    help="also list .1 (the lab's Docker gateway, not a plant device)")
     args = ap.parse_args()
     print(f"\nAquavia asset inventory - sweeping {args.net}.0/24\n" + "=" * 70, flush=True)
 
@@ -120,7 +122,10 @@ def main():
         return (ip, ports) if ports else None
 
     with ThreadPoolExecutor(max_workers=64) as pool:
-        hosts = [r for r in pool.map(live, range(1, 255)) if r]
+        # .1 is the Docker bridge gateway (the host running the lab, which
+        # publishes OpenPLC's :8080). It is not a plant device, so skip it.
+        first = 1 if args.all else 2
+        hosts = [r for r in pool.map(live, range(first, 255)) if r]
 
     found = []
     for ip, ports in sorted(hosts):

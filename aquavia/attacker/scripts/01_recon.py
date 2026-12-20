@@ -57,10 +57,10 @@ def read_and_print(client):
     print(f"  {'-'*50}")
 
     process = [
-        ("IR[1]",  "pressure_in",    i[1],  "kPa"),
-        ("IR[2]",  "pressure_out",   i[2],  "kPa"),
-        ("IR[3]",  "flow_rate_in",   i[3],  "m³/h"),
-        ("IR[4]",  "flow_rate_out",  i[4],  "m³/h"),
+        ("IR[1]",  "pressure_in",    i[1],  "mbar"),
+        ("IR[2]",  "pressure_out",   i[2],  "mbar"),
+        ("IR[3]",  "flow_rate_in",   i[3],  "L/s"),
+        ("IR[4]",  "flow_rate_out",  i[4],  "L/s"),
         ("IR[5]",  "temp_in",        i[5],  "°C"),
         ("IR[6]",  "temp_out",       i[6],  "°C"),
     ]

@@ -23,11 +23,10 @@ PORT   = int(os.getenv("HTTP_PORT", "80"))
 
 app = Flask(__name__)
 
-
-@app.after_request
-def set_server(resp):
-    resp.headers["Server"] = SERVER
-    return resp
+# Werkzeug's dev server sends its own "Server: Werkzeug/x Python/y" header
+# first, which gives the emulation away. Make it send the device's banner.
+from werkzeug.serving import WSGIRequestHandler
+WSGIRequestHandler.version_string = lambda self: SERVER
 
 
 @app.route("/")
