@@ -21,11 +21,25 @@ c_dim(){   printf '\033[2m%s\033[0m\n' "$*"; }
 
 _in_plc(){ docker exec aquavia-plc1 "$@"; }
 
+# run a command with a hard time limit (macOS has no `timeout`). Keeps stdin
+# (the heredocs below), and the watchdog does not hold stdout, so $(...) returns
+# as soon as the command does. A hung `docker exec` used to stall the whole lab.
+_tmo(){ # seconds cmd...
+  local t="$1"; shift
+  "$@" <&0 &
+  local pid=$!
+  ( sleep "$t"; kill -9 "$pid" 2>/dev/null ) >/dev/null 2>&1 &
+  local dog=$!
+  wait "$pid" 2>/dev/null; local rc=$?
+  kill "$dog" 2>/dev/null; wait "$dog" 2>/dev/null
+  return $rc
+}
+
 # read/write PLC1 from inside its own container (localhost:502) - independent
 # of the firewall, so interlock tests work even when segmentation blocks the
 # attacker. kind: ir/hr ; for write pass a 4th arg (value).
 _plc_local(){ # kind addr [value]
-  docker exec -i aquavia-plc1 /workdir/.venv/bin/python3 - "$1" "$2" "${3:-}" <<'PY' 2>/dev/null || echo ERR
+  _tmo 10 docker exec -i aquavia-plc1 /workdir/.venv/bin/python3 - "$1" "$2" "${3:-}" <<'PY' 2>/dev/null || echo ERR
 import sys
 from pymodbus.client.sync import ModbusTcpClient
 kind,addr=sys.argv[1],int(sys.argv[2]); val=sys.argv[3] if len(sys.argv)>3 else ""
@@ -45,7 +59,7 @@ PY
 # run a modbus read from inside the attacker (has pymodbus3)
 _mb_read(){ # ip type addr  -> prints value or ERR (retries, so it is robust
             # through the firewall right after a restart)
-  docker exec -i aquavia-attacker python3 - "$1" "$2" "$3" <<'PY' 2>/dev/null || echo ERR
+  _tmo 15 docker exec -i aquavia-attacker python3 - "$1" "$2" "$3" <<'PY' 2>/dev/null || echo ERR
 import sys,time
 from pymodbus.client import ModbusTcpClient
 ip,kind,addr=sys.argv[1],sys.argv[2],int(sys.argv[3])
@@ -213,7 +227,9 @@ cmd_scenario(){
 cmd_attack(){
   local script="${1:-}"; shift || true
   [ -z "$script" ] && { echo "scripts:"; docker exec aquavia-attacker ls /attacker/scripts; return; }
-  docker exec -it aquavia-attacker python3 "/attacker/scripts/$script" "$@"
+  # -t only with a real terminal, so scripts/CI can run attacks too
+  local tty=-i; [ -t 0 ] && [ -t 1 ] && tty=-it
+  docker exec "$tty" aquavia-attacker python3 "/attacker/scripts/$script" "$@"
 }
 
 cmd_selftest(){
@@ -230,6 +246,18 @@ cmd_selftest(){
   local lvl; lvl=$(_mb_read $PLC2 ir 0); _expect "PLC2 reservoir reporting" "[ \"$lvl\" != ERR ]" "$lvl"
   curl -fsS -o /dev/null --max-time 6 http://localhost:1881 && _expect "FUXA HMI serving" true || _expect "FUXA HMI serving" false notserving
   curl -fsS -o /dev/null --max-time 5 http://localhost:8086 && _expect "Historian serving" true || _expect "Historian serving" false notserving
+
+  echo "-- recon tools (real nmap from the attacker) --"
+  local nm; nm=$(_tmo 60 docker exec aquavia-attacker nmap -n -Pn -p 502 --script modbus-discover $METER 2>/dev/null || true)
+  _expect "nmap modbus-discover identifies the meter (FC17/FC43)" "echo \"\$nm\" | grep -q 'Device identification: Janitza'" "$(echo "$nm" | grep -E 'modbus|timed out' | tr '\n' ' ')"
+  nm=$(_tmo 60 docker exec aquavia-attacker nmap -n -Pn -p 102 --script s7-info $S7 2>/dev/null || true)
+  _expect "nmap s7-info shows firmware 4.2.3" "echo \"\$nm\" | grep -q 'Version: 4.2.3'" "$(echo "$nm" | grep -i version | tr '\n' ' ')"
+
+  echo "-- patch keeps the process state --"
+  local l1 l2; l1=$(_mb_read $PLC2 ir 0)
+  cmd_patch plc2 >/dev/null; sleep 3
+  l2=$(_mb_read $PLC2 ir 0)
+  _expect "patch plc2: reservoir level survives the restart (was $l1)" "[ \"\$l1\" != ERR ] && [ \"\$l2\" != ERR ] && [ \$(( l2 - l1 )) -le 30 ] && [ \$(( l1 - l2 )) -le 30 ]" "$l2"
 
   echo "-- scenario: stuxnet --"; cmd_scenario stuxnet >/dev/null
   sleep 6   # let the motor heat so the 'tell' is visible
