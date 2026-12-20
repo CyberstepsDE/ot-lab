@@ -60,7 +60,9 @@ confirm on native amd64 / a real Kali VM (see below).
 ## RAM footprint — ~360 MiB
 
 Whole plant idle: ~360 MiB total (FUXA 64, OPC UA 82, PLC1 50, the rest small).
-Well under the 3 GB target. Image sizes on disk are larger (PLC 1.4 GB, HMI
+Well under the 3 GB target. The optional **Suricata IDS sensor** adds ~16 MiB
+idle (capped at 256 MiB; image 186 MB) and is off unless a monitoring scenario
+turns it on. Image sizes on disk are larger (PLC 1.4 GB, HMI
 0.97 GB) because they build from source; a multi-stage slim-down is a nice-to-have.
 
 ## Not yet tested / remaining before decks
@@ -87,7 +89,7 @@ Well under the 3 GB target. Image sizes on disk are larger (PLC 1.4 GB, HMI
    string cleanly (build-info node). Both are fine for the inventory exercise.
 5. **Week-2-only hosts** (jump-host, fileshare) are present as banners; their full
    remote-access role (OT 8) is a placeholder.
-6. **Monitoring overlay** (Suricata/Zeek for OT 7) is referenced, not built.
+6. **Monitoring:** the Suricata sensor is built (see below); Zeek for OT 7 is not.
 7. **ot2-old-firmware** scenario currently just sets the permissive firewall;
    wiring the devices to flip to older version strings is a small to-do.
 8. **Old dirs** `labs/`, `legacy/`, `attacker/`, `overlays/` (LabShock-based) are
@@ -132,3 +134,27 @@ expected output and screenshots; the deck slides link to them.
 - OT 1 / status / recon: any gauge or line quoting **kPa** or **m³/h** → now
   **mbar** / **L/s**.
 - OT 2 **patch**: the FUXA reservoir no longer drops ~13 points after the patch.
+
+## IDS sensor (Suricata) — 2026-12-20
+
+- `aquavia/images/suricata` (Suricata 7.0.8 on Alpine), compose service
+  `suricata` in profile `ids`: **off** in `default`, **on** in `ot3-hardened`,
+  `ot8-blue`, `ot7-monitor`.
+- **Mechanism:** runs in the Docker host network namespace and AF_PACKET-sniffs
+  the **field** and **control** Linux bridges (found by their gateway IPs
+  10.10.1.1 / 10.10.2.1). A promiscuous bridge hands the sniffer every frame it
+  forwards, so the sensor sees HMI→PLC (direct on the field bridge, never through
+  the firewall), the insider attacker, and anything the firewall routes in
+  (arrives NATed as 10.10.1.2). Sharing the firewall's namespace would have
+  missed HMI→PLC and the insider.
+- **Rules** (`rules/aquavia.rules`, 11, ATT&CK-tagged): rogue writes FC5/15,
+  FC6/16, FC22, FC23 from anyone but the HMI; speed setpoint > 100 % from
+  anyone; FC43/FC17 fingerprinting; scan; Modbus SYN flood. Suricata numbers
+  Modbus registers from 1 (wire register 10 = rule `address 11`).
+- **RAM:** ~16 MiB idle, `mem_limit: 256m`.
+- `./lab alerts [N|-f|json|clear]`, `./lab logs suricata`, a line in `./lab status`.
+- **selftest** (CI): in `ot3-hardened` + `ot3-insider`, an FC6 9999 write and an
+  FC5 write from 10.10.1.100 must raise sids 9000102, 9000101 and 9000111, and
+  the HMI's polling must raise no rogue-write alert.
+- Note: the lab now ships a baseline ruleset. If OT 7 has students write rules,
+  give them `ot7-monitor` and have them extend/replace `aquavia.rules`.

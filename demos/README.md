@@ -18,7 +18,7 @@ the canonical demo reference. Run each from a clean plant (`./lab start`, or
 | OT 3 | Capture and replay a command | [ot3-replay.md](ot3-replay.md) |
 | OT 3 | Modbus man-in-the-middle (insider) | [ot3-mitm.md](ot3-mitm.md) |
 | OT 3 | Modbus denial of service | [ot3-dos.md](ot3-dos.md) |
-| OT 3/7 | Catch the rogue write with Suricata (overlay, WIP) | [ot3-suricata.md](ot3-suricata.md) |
+| OT 3/7 | Catch the rogue write with Suricata | [ot3-suricata.md](ot3-suricata.md) |
 | OT 4 | Stuxnet-style: HMI normal, pump runs hot | [ot4-stuxnet.md](ot4-stuxnet.md) |
 
 Screenshots live in `img/`. All commands verified on arm64 / Colima,

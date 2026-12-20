@@ -1,3 +1,11 @@
+# IDS overlay (deprecated)
+
+Superseded by the built-in Aquavia sensor: `aquavia/images/suricata`, turned on
+with `./lab scenario ot7-monitor` (or `ot3-hardened`), alerts via `./lab alerts`.
+See [demos/ot3-suricata.md](../../demos/ot3-suricata.md).
+
+The text below is the old LabShock-era sketch, kept for reference only.
+
 # IDS Overlay — Suricata
 
 This overlay adds a Suricata intrusion detection sensor to any lab. It passively mirrors traffic from the `ot_network` bridge and alerts on Modbus anomalies.

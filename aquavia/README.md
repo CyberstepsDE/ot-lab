@@ -66,7 +66,10 @@ Switch the plant into the state a demo or exercise needs:
 | `ot3-hardened` / `ot8-blue` | speed **interlock** in the PLC + **segmented** firewall |
 | `stuxnet` / `ot4` | tampered PLC program: HMI shows normal, motor overheats |
 | `ot6-integrator-update` | loads an "integrator update" with a hidden change to review |
-| `ot7-monitor` | pointer to the monitoring overlay (Suricata/Zeek) |
+| `ot7-monitor` | turns on the **Suricata IDS sensor** (plant unchanged); `ot3-hardened` turns it on too |
+
+Read the IDS sensor's alerts with `./lab alerts` (`-f` to follow, `json`, `clear`);
+see [demos/ot3-suricata.md](../demos/ot3-suricata.md).
 
 Check that every scenario still works (good for a TA checking a laptop):
 
