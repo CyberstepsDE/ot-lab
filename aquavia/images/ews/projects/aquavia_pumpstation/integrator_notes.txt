@@ -1,0 +1,8 @@
+Nordwasser Automation GmbH - site notes, Aquavia pump station
+--------------------------------------------------------------
+- PLC1 (OpenPLC) at 10.10.1.10, Modbus 502, web IDE 8080 (login openplc/openplc).
+- PLC2 reservoir/chlorine RTU at 10.10.1.11.
+- HMI (FUXA) at 10.10.2.20:1881.
+- Remote access for us via the DMZ jump host (10.10.35.10) - see plc_connection.ini.
+- TODO (deferred): add the overspeed interlock; segment the field network.
+- Shared maintenance login below is used by all our technicians.

@@ -1,0 +1,26 @@
+# HARDENED (OT 3 / OT 8 reference): proper zones and conduits.
+#   - IT (10.10.4.0/24) may NOT reach Field (10.10.1.0/24) at all.
+#   - IT may reach the DMZ historian only.
+#   - Only the Control HMI (10.10.2.20) may talk Modbus/502 to Field.
+#   - Everything else between zones is dropped.
+iptables -F
+iptables -P FORWARD DROP
+iptables -P INPUT ACCEPT
+iptables -P OUTPUT ACCEPT
+
+# stateful return traffic
+iptables -A FORWARD -m state --state ESTABLISHED,RELATED -j ACCEPT
+
+# Control HMI -> Field PLCs on Modbus only
+iptables -A FORWARD -s 10.10.2.20 -d 10.10.1.0/24 -p tcp --dport 502 -j ACCEPT
+# Control EWS -> Field PLC web (engineering)
+iptables -A FORWARD -s 10.10.2.30 -d 10.10.1.0/24 -p tcp --dport 8080 -j ACCEPT
+# IT -> DMZ historian web only
+iptables -A FORWARD -s 10.10.4.0/24 -d 10.10.35.20 -p tcp --dport 8086 -j ACCEPT
+# Control -> DMZ historian
+iptables -A FORWARD -s 10.10.2.0/24 -d 10.10.35.20 -j ACCEPT
+# log + drop the rest (students can watch the drops)
+iptables -A FORWARD -j LOG --log-prefix "FW-DROP "
+
+iptables -t nat -F
+iptables -t nat -A POSTROUTING -j MASQUERADE

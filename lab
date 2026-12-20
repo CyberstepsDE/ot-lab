@@ -1,0 +1,3 @@
+#!/usr/bin/env bash
+# Stadtwerke Aquavia OT lab launcher
+exec "$(cd "$(dirname "$0")" && pwd)/aquavia/lab.sh" "$@"

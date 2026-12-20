@@ -1,0 +1,194 @@
+# ============================================================
+# Stadtwerke Aquavia - OT teaching lab (our own, open-source).
+# Purdue-style segmentation. One command via ../lab (wrapper).
+#
+#   Level 4 IT      it      10.10.4.0/24
+#   Level 3.5 DMZ   dmz     10.10.35.0/24
+#   Level 2 Control control 10.10.2.0/24
+#   Level 1 Field   field   10.10.1.0/24
+#
+# The firewall container is the only L3 path between levels and is
+# PERMISSIVE by default (students harden it in OT 3 / OT 8).
+# ============================================================
+name: aquavia
+
+x-pydev: &pydev
+  image: otlab/devices:dev
+  cap_add: [NET_ADMIN]
+  restart: unless-stopped
+
+networks:
+  it:      { driver: bridge, ipam: { config: [{ subnet: 10.10.4.0/24 }] } }
+  dmz:     { driver: bridge, ipam: { config: [{ subnet: 10.10.35.0/24 }] } }
+  control: { driver: bridge, ipam: { config: [{ subnet: 10.10.2.0/24 }] } }
+  field:   { driver: bridge, ipam: { config: [{ subnet: 10.10.1.0/24 }] } }
+
+services:
+
+  # ---- Purdue firewall / router (all four levels) ----------
+  firewall:
+    image: otlab/firewall:dev
+    container_name: aquavia-firewall
+    hostname: firewall
+    cap_add: [NET_ADMIN]
+    sysctls: { net.ipv4.ip_forward: 1 }
+    environment:
+      RULESET: ${FW_RULESET:-permissive}
+    networks:
+      it:      { ipv4_address: 10.10.4.2 }
+      dmz:     { ipv4_address: 10.10.35.2 }
+      control: { ipv4_address: 10.10.2.2 }
+      field:   { ipv4_address: 10.10.1.2 }
+    restart: unless-stopped
+
+  # ---- Level 1: Field --------------------------------------
+  plc1:
+    image: otlab/plc:dev
+    container_name: aquavia-plc1
+    hostname: plc1
+    networks: { field: { ipv4_address: 10.10.1.10 } }
+    ports: ["8080:8080"]          # OpenPLC web IDE (openplc/openplc)
+    restart: unless-stopped
+
+  plc2:
+    <<: *pydev
+    container_name: aquavia-plc2
+    hostname: plc2
+    image: otlab/plc2:dev
+    environment: { FW_GW: 10.10.1.2, PLC2_FW: "1.4.2" }
+    command: sh -c "otlab-route; python /app/plc2.py"
+    networks: { field: { ipv4_address: 10.10.1.11 } }
+
+  s7:
+    <<: *pydev
+    container_name: aquavia-s7
+    hostname: s7-1200
+    environment: { FW_GW: 10.10.1.2 }
+    command: sh -c "otlab-route; python /app/s7_1200.py"
+    networks: { field: { ipv4_address: 10.10.1.20 } }
+
+  meter:
+    <<: *pydev
+    container_name: aquavia-meter
+    hostname: energy-meter
+    environment: { FW_GW: 10.10.1.2, METER_FW: "2.1" }
+    command: sh -c "otlab-route; python /app/energy_meter.py"
+    networks: { field: { ipv4_address: 10.10.1.21 } }
+
+  opcua:
+    <<: *pydev
+    container_name: aquavia-opcua
+    hostname: opcua
+    environment: { FW_GW: 10.10.1.2, OPCUA_SWVER: "1.8.2" }
+    command: sh -c "otlab-route; python /app/opcua_server.py"
+    networks: { field: { ipv4_address: 10.10.1.22 } }
+
+  camera:
+    <<: *pydev
+    container_name: aquavia-camera
+    hostname: camera
+    environment:
+      FW_GW: 10.10.1.2
+      DEV_VENDOR: AXIS
+      DEV_MODEL: P1375 Network Camera
+      DEV_FW: "10.12.114"
+      DEV_SERVER: Boa/0.94.14rc21
+      DEV_KIND: camera
+      HTTP_PORT: "80"
+    command: sh -c "otlab-route; python /app/http_banner.py"
+    networks: { field: { ipv4_address: 10.10.1.23 } }
+
+  ups:
+    <<: *pydev
+    container_name: aquavia-ups
+    hostname: ups
+    environment:
+      FW_GW: 10.10.1.2
+      DEV_VENDOR: APC
+      DEV_MODEL: Smart-UPS 1500
+      DEV_FW: "UPS 09.8 / AOS 06.8.0"
+      DEV_SERVER: Allegro-Software-RomPager/4.34
+      DEV_KIND: ups
+      HTTP_PORT: "80"
+    command: sh -c "otlab-route; python /app/http_banner.py"
+    networks: { field: { ipv4_address: 10.10.1.24 } }
+
+  # ---- Level 2: Control ------------------------------------
+  hmi:
+    image: otlab/hmi:dev
+    container_name: aquavia-hmi
+    hostname: hmi
+    ports: ["1881:1881"]          # FUXA control room
+    networks:
+      control: { ipv4_address: 10.10.2.20 }
+      field:   { ipv4_address: 10.10.1.5 }   # HMI has a field NIC (polls the PLCs)
+    restart: unless-stopped
+
+  ews:
+    image: otlab/ews:dev
+    container_name: aquavia-ews
+    hostname: ews
+    cap_add: [NET_ADMIN]
+    environment: { FW_GW: 10.10.2.2 }
+    command: sh -c "otlab-route; python -m http.server 8000 --directory /srv/projects"
+    networks: { control: { ipv4_address: 10.10.2.30 } }
+    restart: unless-stopped
+
+  # ---- Level 3.5: DMZ --------------------------------------
+  historian:
+    image: otlab/historian:dev
+    container_name: aquavia-historian
+    hostname: historian
+    cap_add: [NET_ADMIN]
+    environment: { FW_GW: 10.10.35.2, PLC1_IP: 10.10.1.10, PLC2_IP: 10.10.1.11 }
+    command: sh -c "otlab-route; python /app/historian.py"
+    ports: ["8086:8086"]
+    networks: { dmz: { ipv4_address: 10.10.35.20 } }
+    restart: unless-stopped
+
+  jump-host:
+    image: otlab/devices:dev
+    container_name: aquavia-jump
+    hostname: jump-host
+    environment:
+      DEV_VENDOR: Aquavia
+      DEV_MODEL: Vendor Remote Access Jump Host
+      DEV_FW: "openssh placeholder - full remote-access role wired in OT 8"
+      DEV_SERVER: OpenSSH_8.9
+      DEV_KIND: jump-host
+      HTTP_PORT: "80"
+    command: sh -c "python /app/http_banner.py"
+    networks: { dmz: { ipv4_address: 10.10.35.10 } }
+    restart: unless-stopped
+
+  # ---- Level 4: IT -----------------------------------------
+  fileshare:
+    image: otlab/devices:dev
+    container_name: aquavia-fileshare
+    hostname: fileshare
+    environment:
+      DEV_VENDOR: Aquavia Office
+      DEV_MODEL: File Server (intranet)
+      DEV_FW: "placeholder IT host"
+      DEV_SERVER: Apache/2.4.57
+      DEV_KIND: fileshare
+      HTTP_PORT: "80"
+    command: sh -c "python /app/http_banner.py"
+    networks: { it: { ipv4_address: 10.10.4.10 } }
+    restart: unless-stopped
+
+  attacker:
+    image: otlab/attacker:dev
+    container_name: aquavia-attacker
+    hostname: attacker
+    cap_add: [NET_ADMIN, NET_RAW]
+    environment:
+      PLC_IP: 10.10.1.10
+      PLC2_IP: 10.10.1.11
+      HMI_IP: 10.10.1.5
+      FW_GW: 10.10.4.2            # reach OT via the firewall (permissive by default)
+    command: sh -c "ip route replace 10.10.1.0/24 via 10.10.4.2; ip route replace 10.10.2.0/24 via 10.10.4.2; ip route replace 10.10.35.0/24 via 10.10.4.2; tail -f /dev/null"
+    networks: { it: { ipv4_address: 10.10.4.100 } }
+    tty: true
+    stdin_open: true
+    restart: unless-stopped

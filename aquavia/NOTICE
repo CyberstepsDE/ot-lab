@@ -1,0 +1,25 @@
+Stadtwerke Aquavia OT Lab
+=========================
+A teaching lab for the Cybersteps OT security weeks. Built from open-source
+parts. This NOTICE records the third-party components and their licenses.
+
+Our own code (the Python devices, attack scripts, compose, the ./lab wrapper,
+scenarios, docs, and the Aquavia ST programs): MIT, (c) Cybersteps.
+
+Bundled / built-from-source components:
+
+1. OpenPLC v3 runtime  -  GPL-3.0-or-later
+   https://github.com/thiagoralves/OpenPLC_v3
+   Built from upstream source at a pinned commit in aquavia/images/plc/Dockerfile.
+   Not modified in place; our ST program is loaded as user data, not linked into
+   the runtime. Because the PLC image distributes a GPL binary, the image ships
+   the complete corresponding source (it is cloned and built in the Dockerfile).
+
+2. FUXA SCADA/HMI  -  MIT
+   https://github.com/frangoteam/FUXA
+   Built from upstream source (tag v1.3.6). Our Aquavia project files overlay it.
+
+3. Base images: debian, python, node, alpine - their respective licenses.
+
+Redistribution: both OpenPLC (GPL-3.0) and FUXA (MIT) permit redistribution.
+The public lab repo may be published; the private solutions repo stays separate.

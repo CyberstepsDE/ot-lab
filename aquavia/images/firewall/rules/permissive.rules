@@ -1,0 +1,12 @@
+# DEFAULT PLANT: forward everything. No segmentation at all.
+# This is what students find on day one. (Teaching point: a flat
+# OT network where IT can reach the PLC directly.)
+iptables -F
+iptables -P FORWARD ACCEPT
+iptables -P INPUT ACCEPT
+iptables -P OUTPUT ACCEPT
+
+# SNAT forwarded traffic to the firewall's local address on each leg, so
+# devices need no return routes (keeps the lab simple to run).
+iptables -t nat -F
+iptables -t nat -A POSTROUTING -j MASQUERADE
