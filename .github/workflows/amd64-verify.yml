@@ -7,7 +7,7 @@ name: amd64 verify
 
 on:
   push:
-    branches: [rebuild-own-lab]
+    branches: [main, rebuild-own-lab]
     paths-ignore:
       - 'demos/**'
       - 'screenshots/**'
@@ -16,6 +16,14 @@ on:
 
 jobs:
   verify:
+    # source = build every image from source (./lab build) and run it;
+    # ghcr   = the student path: fresh checkout, no login, ./lab start pulls
+    #          the public prebuilt images from ghcr.io/cyberstepsde/ot-lab.
+    strategy:
+      fail-fast: false
+      matrix:
+        mode: [source, ghcr]
+    name: verify (${{ matrix.mode }})
     runs-on: ubuntu-latest
     timeout-minutes: 30
     steps:
@@ -31,7 +39,8 @@ jobs:
         run: chmod +x lab aquavia/lab.sh aquavia/build-images.sh attacker/scripts/*.py || true
 
       - name: Build all images from source (native amd64)
-        run: ./aquavia/build-images.sh
+        if: matrix.mode == 'source'
+        run: ./lab build
 
       - name: Start the plant
         run: ./lab start

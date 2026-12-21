@@ -13,6 +13,19 @@ COMPOSE="docker compose -f $HERE/docker-compose.yml"
 COMPOSE_ALL="$COMPOSE --profile ids"   # includes the optional IDS sensor
 cd "$HERE"
 
+# ---- which images ----------------------------------------
+# Default: prebuilt linux/amd64 images from GHCR (public, no login needed),
+# pulled on the first ./lab start. `./lab build` builds everything from source
+# instead and switches the lab to the local otlab/*:dev images (stored in
+# aquavia/.env, which docker compose reads too). `./lab images ghcr` goes back.
+GHCR_PREFIX="ghcr.io/cyberstepsde/ot-lab/"; GHCR_TAG="1.0"
+LOCAL_PREFIX="otlab/"; LOCAL_TAG="dev"
+IMAGES=(plc plc2 devices historian ews firewall hmi attacker suricata)
+_envval(){ [ -f "$HERE/.env" ] && sed -n "s/^$1=//p" "$HERE/.env" | tail -1 || true; }
+IMG_PREFIX="${IMAGE_PREFIX:-$(_envval IMAGE_PREFIX)}"; IMG_PREFIX="${IMG_PREFIX:-$GHCR_PREFIX}"
+IMG_TAG="${IMAGE_TAG:-$(_envval IMAGE_TAG)}";          IMG_TAG="${IMG_TAG:-$GHCR_TAG}"
+_img(){ echo "${IMG_PREFIX}$1:${IMG_TAG}"; }
+
 # field IPs
 PLC1=10.10.1.10; PLC2=10.10.1.11; S7=10.10.1.20; METER=10.10.1.21
 OPCUA=10.10.1.22; CAM=10.10.1.23; UPS=10.10.1.24; HMI_FIELD=10.10.1.5
@@ -107,7 +120,7 @@ PY
 _ids_running(){ docker ps --format '{{.Names}}' 2>/dev/null | grep -qx aquavia-suricata; }
 _ids_on(){
   _ids_running && { c_dim "IDS sensor already running"; return 0; }
-  $COMPOSE_ALL up -d suricata >/dev/null 2>&1 || { c_red "could not start the IDS sensor (built? ./aquavia/build-images.sh)"; return 1; }
+  $COMPOSE_ALL up -d suricata >/dev/null 2>&1 || { c_red "could not start the IDS sensor (image missing? ./lab update, or ./lab build)"; return 1; }
   for _ in $(seq 1 40); do
     docker logs aquavia-suricata 2>&1 | grep -q "Engine started" && { c_green "IDS sensor (Suricata) watching field + control  -> ./lab alerts"; return 0; }
     sleep 1
@@ -128,7 +141,51 @@ cmd_alerts(){
   esac
 }
 
+# make sure every image exists locally: pull the prebuilt ones from GHCR, or,
+# in local mode, tell the user to build them.
+_ensure_images(){
+  local missing=() i
+  for i in "${IMAGES[@]}"; do docker image inspect "$(_img "$i")" >/dev/null 2>&1 || missing+=("$i"); done
+  [ ${#missing[@]} -eq 0 ] && return 0
+  if [ "$IMG_PREFIX" = "$LOCAL_PREFIX" ]; then
+    c_red "local images missing (${missing[*]}). Build them: ./lab build   (or use the prebuilt ones: ./lab images ghcr)"
+    exit 1
+  fi
+  c_dim "First run: pulling the lab images (${IMG_PREFIX}*:${IMG_TAG}, ~2 GB, a few minutes)..."
+  if ! $COMPOSE_ALL pull; then
+    c_red "Pulling the images failed (network? Docker running?)."
+    c_red "Retry ./lab start, or build everything from source instead: ./lab build   (~20-30 min)"
+    exit 1
+  fi
+}
+
+# build all images from source and switch the lab to them
+cmd_build(){
+  c_dim "Building all Aquavia images from source (otlab/*:dev). Takes ~20-30 min the first time..."
+  "$HERE/build-images.sh"
+  _env_set IMAGE_PREFIX "$LOCAL_PREFIX"; _env_set IMAGE_TAG "$LOCAL_TAG"
+  c_green "Built. The lab now uses your local images (switch back: ./lab images ghcr). Next: ./lab start"
+}
+
+# show or switch the image source
+cmd_images(){
+  case "${1:-}" in
+    ghcr)  _env_del IMAGE_PREFIX; _env_del IMAGE_TAG; c_green "Using prebuilt images: ${GHCR_PREFIX}*:${GHCR_TAG} (pulled on ./lab start)";;
+    local) _env_set IMAGE_PREFIX "$LOCAL_PREFIX"; _env_set IMAGE_TAG "$LOCAL_TAG"; c_green "Using local images: ${LOCAL_PREFIX}*:${LOCAL_TAG} (build them: ./lab build)";;
+    "")    echo "images: ${IMG_PREFIX}<name>:${IMG_TAG}"; echo "switch: ./lab images ghcr|local";;
+    *)     c_red "images ghcr|local"; return 1;;
+  esac
+  return 0
+}
+
+# pull newer prebuilt images and recreate what changed
+cmd_update(){
+  [ "$IMG_PREFIX" = "$LOCAL_PREFIX" ] && { c_red "Local-image mode: rebuild with ./lab build (or ./lab images ghcr)"; return 1; }
+  $COMPOSE_ALL pull && $COMPOSE up -d && c_green "Updated to the latest ${IMG_PREFIX}*:${IMG_TAG} images."
+}
+
 cmd_start(){
+  _ensure_images
   c_dim "Starting Aquavia (ruleset: ${FW_RULESET:-permissive})..."
   $COMPOSE up -d
   c_green "Up. FUXA http://localhost:1881  |  OpenPLC http://localhost:8080 (openplc/openplc)  |  Historian http://localhost:8086"
@@ -138,6 +195,7 @@ cmd_start(){
 cmd_stop(){ $COMPOSE_ALL stop; c_green "Stopped (data kept, use 'reset' to wipe)."; }
 
 cmd_reset(){
+  _ensure_images
   c_dim "Resetting the plant to a clean default state..."
   FW_RULESET=permissive $COMPOSE_ALL down -v --remove-orphans
   FW_RULESET=permissive $COMPOSE up -d
@@ -208,6 +266,7 @@ _plc_program(){ # st-filename (already in the image's st_files_default)
 # ---- device firmware versions (OT 2 patch demo) ----------
 # compose reads $HERE/.env, so a patched version persists until cleared.
 _env_set(){ local k="$1" v="$2" f="$HERE/.env"; touch "$f"; grep -v "^${k}=" "$f" 2>/dev/null > "$f.tmp" || true; mv "$f.tmp" "$f"; echo "${k}=${v}" >> "$f"; }
+_env_del(){ local f="$HERE/.env"; [ -f "$f" ] || return 0; grep -v "^${1}=" "$f" > "$f.tmp" || true; mv "$f.tmp" "$f"; }
 _env_clear_versions(){ local f="$HERE/.env"; [ -f "$f" ] && { sed -i.bak '/^METER_FW=/d;/^PLC2_FW=/d;/^S7_FW=/d;/^CAM_FW=/d' "$f"; rm -f "$f.bak"; }; }
 
 # patch a field device in a maintenance window: set its NEW firmware and
@@ -250,7 +309,7 @@ cmd_capture(){
   mkdir -p "$HERE/../captures"
   local out="${net}-$(date +%Y%m%d-%H%M%S).pcap"
   c_dim "capturing ${secs}s on ${target} -> captures/$out  (Ctrl+C-safe)"
-  docker run --rm --net "container:$target" -v "$HERE/../captures":/caps otlab/attacker:dev \
+  docker run --rm --net "container:$target" -v "$HERE/../captures":/caps "$(_img attacker)" \
     tcpdump -i any -w "/caps/$out" -G "$secs" -W 1 2>/dev/null || { c_red "capture failed (is the lab up?)"; return 1; }
   c_green "wrote captures/$out   open in Wireshark; filter: tcp.port==502 (Modbus)"
 }
@@ -360,5 +419,8 @@ case "${1:-}" in
   attack) shift; cmd_attack "$@" ;;
   alerts) shift; cmd_alerts "$@" ;;
   selftest) cmd_selftest ;;
-  *) echo "usage: lab {start|stop|reset|status|logs [svc]|scenario <name>|patch <device>|capture <net> [secs]|attack <script> [args]|alerts [N|-f|json|clear]|selftest}"; exit 1 ;;
+  build) cmd_build ;;
+  images) shift; cmd_images "$@" ;;
+  update) cmd_update ;;
+  *) echo "usage: lab {start|stop|reset|status|build|images [ghcr|local]|update|logs [svc]|scenario <name>|patch <device>|capture <net> [secs]|attack <script> [args]|alerts [N|-f|json|clear]|selftest}"; exit 1 ;;
 esac

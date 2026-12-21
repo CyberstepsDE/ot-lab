@@ -1,0 +1,35 @@
+name: publish images
+
+# Build every Aquavia image natively on amd64 and push it to GHCR
+# (ghcr.io/cyberstepsde/ot-lab/<name>:<tag> and :latest). Students' ./lab start
+# pulls these. Run by hand (Actions -> publish images -> Run workflow) after
+# changing anything under aquavia/images or attacker/.
+
+on:
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: Image tag (lab.sh and the compose default to 1.0)
+        default: '1.0'
+        required: true
+
+permissions:
+  contents: read
+  packages: write
+
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Log in to GHCR
+        run: echo "${{ secrets.GITHUB_TOKEN }}" | docker login ghcr.io -u "${{ github.actor }}" --password-stdin
+
+      - name: Build (native amd64) and push
+        env:
+          IMAGE_TAG: ${{ inputs.tag }}
+        run: |
+          chmod +x aquavia/*.sh
+          ./aquavia/publish.sh --push

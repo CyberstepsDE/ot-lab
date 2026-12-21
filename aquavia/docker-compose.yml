@@ -13,7 +13,7 @@
 name: aquavia
 
 x-pydev: &pydev
-  image: ${IMAGE_PREFIX:-otlab/}devices:${IMAGE_TAG:-dev}
+  image: ${IMAGE_PREFIX:-ghcr.io/cyberstepsde/ot-lab/}devices:${IMAGE_TAG:-1.0}
   cap_add: [NET_ADMIN]
   restart: unless-stopped
 
@@ -27,7 +27,7 @@ services:
 
   # ---- Purdue firewall / router (all four levels) ----------
   firewall:
-    image: ${IMAGE_PREFIX:-otlab/}firewall:${IMAGE_TAG:-dev}
+    image: ${IMAGE_PREFIX:-ghcr.io/cyberstepsde/ot-lab/}firewall:${IMAGE_TAG:-1.0}
     container_name: aquavia-firewall
     hostname: firewall
     cap_add: [NET_ADMIN]
@@ -43,7 +43,7 @@ services:
 
   # ---- Level 1: Field --------------------------------------
   plc1:
-    image: ${IMAGE_PREFIX:-otlab/}plc:${IMAGE_TAG:-dev}
+    image: ${IMAGE_PREFIX:-ghcr.io/cyberstepsde/ot-lab/}plc:${IMAGE_TAG:-1.0}
     container_name: aquavia-plc1
     hostname: plc1
     networks: { field: { ipv4_address: 10.10.1.10 } }
@@ -54,7 +54,7 @@ services:
     <<: *pydev
     container_name: aquavia-plc2
     hostname: plc2
-    image: ${IMAGE_PREFIX:-otlab/}plc2:${IMAGE_TAG:-dev}
+    image: ${IMAGE_PREFIX:-ghcr.io/cyberstepsde/ot-lab/}plc2:${IMAGE_TAG:-1.0}
     environment: { FW_GW: 10.10.1.2, PLC2_FW: "${PLC2_FW:-1.4.2}" }
     command: sh -c "otlab-route; python /app/plc2.py"
     volumes: [ "plc2-state:/state" ]   # process state survives ./lab patch plc2
@@ -116,7 +116,7 @@ services:
 
   # ---- Level 2: Control ------------------------------------
   hmi:
-    image: ${IMAGE_PREFIX:-otlab/}hmi:${IMAGE_TAG:-dev}
+    image: ${IMAGE_PREFIX:-ghcr.io/cyberstepsde/ot-lab/}hmi:${IMAGE_TAG:-1.0}
     container_name: aquavia-hmi
     hostname: hmi
     ports: ["1881:1881"]          # FUXA control room
@@ -126,7 +126,7 @@ services:
     restart: unless-stopped
 
   ews:
-    image: ${IMAGE_PREFIX:-otlab/}ews:${IMAGE_TAG:-dev}
+    image: ${IMAGE_PREFIX:-ghcr.io/cyberstepsde/ot-lab/}ews:${IMAGE_TAG:-1.0}
     container_name: aquavia-ews
     hostname: ews
     cap_add: [NET_ADMIN]
@@ -137,7 +137,7 @@ services:
 
   # ---- Level 3.5: DMZ --------------------------------------
   historian:
-    image: ${IMAGE_PREFIX:-otlab/}historian:${IMAGE_TAG:-dev}
+    image: ${IMAGE_PREFIX:-ghcr.io/cyberstepsde/ot-lab/}historian:${IMAGE_TAG:-1.0}
     container_name: aquavia-historian
     hostname: historian
     cap_add: [NET_ADMIN]
@@ -148,7 +148,7 @@ services:
     restart: unless-stopped
 
   jump-host:
-    image: ${IMAGE_PREFIX:-otlab/}devices:${IMAGE_TAG:-dev}
+    image: ${IMAGE_PREFIX:-ghcr.io/cyberstepsde/ot-lab/}devices:${IMAGE_TAG:-1.0}
     container_name: aquavia-jump
     hostname: jump-host
     environment:
@@ -164,7 +164,7 @@ services:
 
   # ---- Level 4: IT -----------------------------------------
   fileshare:
-    image: ${IMAGE_PREFIX:-otlab/}devices:${IMAGE_TAG:-dev}
+    image: ${IMAGE_PREFIX:-ghcr.io/cyberstepsde/ot-lab/}devices:${IMAGE_TAG:-1.0}
     container_name: aquavia-fileshare
     hostname: fileshare
     environment:
@@ -179,7 +179,7 @@ services:
     restart: unless-stopped
 
   attacker:
-    image: ${IMAGE_PREFIX:-otlab/}attacker:${IMAGE_TAG:-dev}
+    image: ${IMAGE_PREFIX:-ghcr.io/cyberstepsde/ot-lab/}attacker:${IMAGE_TAG:-1.0}
     container_name: aquavia-attacker
     hostname: attacker
     cap_add: [NET_ADMIN, NET_RAW]
@@ -200,7 +200,7 @@ services:
   # + control bridges, so it sees container-to-container traffic (HMI->PLC,
   # attacker->PLC). See images/suricata/entrypoint.sh. ~16-40 MiB RAM.
   suricata:
-    image: ${IMAGE_PREFIX:-otlab/}suricata:${IMAGE_TAG:-dev}
+    image: ${IMAGE_PREFIX:-ghcr.io/cyberstepsde/ot-lab/}suricata:${IMAGE_TAG:-1.0}
     container_name: aquavia-suricata
     profiles: [ids]
     network_mode: host

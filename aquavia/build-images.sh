@@ -1,11 +1,14 @@
 #!/usr/bin/env bash
-# Build every Aquavia image locally (from source). Run once on a fresh machine;
-# ./lab start then uses the local images. Order matters: bases first.
+# Build every Aquavia image locally from source, tagged otlab/<name>:dev.
+# Normally you don't need this: ./lab start pulls the prebuilt GHCR images.
+# Use `./lab build` (runs this and switches the lab to the local images).
+# publish.sh also uses it to produce the images it pushes. Bases first.
 set -euo pipefail
 HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 FUXA_TAG="${FUXA_TAG:-v1.3.6}"
 PLATFORM="${PLATFORM:-}"            # e.g. PLATFORM=linux/amd64 to cross-build
-P=(); [ -n "$PLATFORM" ] && P=(--platform "$PLATFORM")
+P=(--label "org.opencontainers.image.source=https://github.com/CyberstepsDE/ot-lab")
+[ -n "$PLATFORM" ] && P+=(--platform "$PLATFORM")
 
 echo "[1/10] pydev base";    docker build "${P[@]}" -t otlab/pydev:dev -f "$HERE/images/pydev.Dockerfile" "$HERE/images"
 echo "[2/10] FUXA base (cloning $FUXA_TAG)"
