@@ -22,6 +22,9 @@ PUSH=0; [ "${1:-}" = "--push" ] && PUSH=1
 IMAGES=(plc plc2 devices historian ews firewall hmi attacker suricata)
 
 run(){ echo "+ $*"; if [ "$PUSH" = 1 ]; then "$@"; fi; }
+# GHCR sometimes answers "denied" on the very first push of a NEW package
+# (the package is still being created); a retry a few seconds later succeeds.
+push(){ local n; for n in 1 2 3 4 5; do run docker push "$1" && return 0; [ "$PUSH" = 1 ] || return 0; echo "push failed, retry $n/5 in $((n*10))s" >&2; sleep $((n*10)); done; return 1; }
 
 echo "Target: ${REG}/<image>:${TAG} and :latest  (linux/amd64)"
 echo "Images: ${IMAGES[*]}"
@@ -39,7 +42,7 @@ for img in "${IMAGES[@]}"; do
   fi
   for t in "$TAG" latest; do
     run docker tag "otlab/${img}:dev" "${REG}/${img}:${t}"
-    run docker push "${REG}/${img}:${t}"
+    push "${REG}/${img}:${t}"
   done
 done
 
