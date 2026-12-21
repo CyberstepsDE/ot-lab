@@ -151,7 +151,7 @@ _ensure_images(){
     c_red "local images missing (${missing[*]}). Build them: ./lab build   (or use the prebuilt ones: ./lab images ghcr)"
     exit 1
   fi
-  c_dim "First run: pulling the lab images (${IMG_PREFIX}*:${IMG_TAG}, ~2 GB, a few minutes)..."
+  c_dim "First run: pulling the lab images (${IMG_PREFIX}*:${IMG_TAG}, ~0.8 GB download, a few minutes)..."
   if ! $COMPOSE_ALL pull; then
     c_red "Pulling the images failed (network? Docker running?)."
     c_red "Retry ./lab start, or build everything from source instead: ./lab build   (~20-30 min)"

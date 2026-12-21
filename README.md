@@ -9,7 +9,7 @@ linux/amd64); `./lab build` builds them all from source instead.
 
 ```bash
 git clone https://github.com/CyberstepsDE/ot-lab.git && cd ot-lab
-./lab start      # first run pulls the prebuilt images (~2 GB), then runs the plant
+./lab start      # first run pulls the prebuilt images (~0.8 GB download), then runs the plant
 ./lab status     # health, ports, and what's wrong if something is down
 ./lab selftest   # verify every scenario
 ```

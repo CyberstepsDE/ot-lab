@@ -4,7 +4,7 @@
 
 ```bash
 git clone https://github.com/CyberstepsDE/ot-lab.git && cd ot-lab   # once, in the Kali VM
-./lab start       # first run pulls the prebuilt images (~2 GB, a few minutes)
+./lab start       # first run pulls the prebuilt images (~0.8 GB download, a few minutes)
 ./lab status      # wait until plc1, plc2, hmi, historian all show OK
 ```
 

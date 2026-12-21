@@ -13,7 +13,7 @@ isolated, with no connection to any real system.
 
 ```bash
 git clone https://github.com/CyberstepsDE/ot-lab.git && cd ot-lab
-./lab start      # first run pulls the prebuilt images (~2 GB), then runs the plant
+./lab start      # first run pulls the prebuilt images (~0.8 GB download), then runs the plant
 ./lab status     # what is up, which ports, and what is wrong if not
 ./lab stop       # stop (keeps state)
 ./lab reset      # wipe back to a clean default plant
@@ -99,7 +99,7 @@ login), `02_stop_pumps.py`, `03_overspeed.py`, `04_replay.py`, `05_mitm.py`
 
 `./lab start` uses the prebuilt **linux/amd64** images from GHCR,
 `ghcr.io/cyberstepsde/ot-lab/<name>:1.0` (public, no login). If they are not on
-the machine yet, it pulls them first (~2 GB, a few minutes), so a fresh
+the machine yet, it pulls them first (~0.8 GB download, a few minutes), so a fresh
 `git clone` + `./lab start` is all a student needs.
 
 ```bash
