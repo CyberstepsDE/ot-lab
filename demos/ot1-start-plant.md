@@ -3,7 +3,8 @@
 **Goal:** bring Aquavia up and see the live pump station in FUXA.
 
 ```bash
-./lab start
+git clone https://github.com/CyberstepsDE/ot-lab.git && cd ot-lab   # once, in the Kali VM
+./lab start       # first run pulls the prebuilt images (~2 GB, a few minutes)
 ./lab status      # wait until plc1, plc2, hmi, historian all show OK
 ```
 

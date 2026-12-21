@@ -12,7 +12,8 @@ isolated, with no connection to any real system.
 ## Quick start
 
 ```bash
-./lab start      # pull/build + run the whole plant
+git clone https://github.com/CyberstepsDE/ot-lab.git && cd ot-lab
+./lab start      # first run pulls the prebuilt images (~2 GB), then runs the plant
 ./lab status     # what is up, which ports, and what is wrong if not
 ./lab stop       # stop (keeps state)
 ./lab reset      # wipe back to a clean default plant
@@ -94,34 +95,37 @@ login), `02_stop_pumps.py`, `03_overspeed.py`, `04_replay.py`, `05_mitm.py`
 - **Attacker can't reach the field** — by design it goes through the firewall.
   For direct field access use `./lab scenario ot3-insider`.
 
-## Building and publishing (maintainers)
+## Images: prebuilt (default) or built from source
 
-Images are built locally on first `./lab start`. To (re)build everything from
-source on a fresh machine:
-
-```bash
-aquavia/build-images.sh                      # native arch
-PLATFORM=linux/amd64 aquavia/build-images.sh # cross-build amd64 (QEMU)
-```
-
-To publish pre-built **amd64** images to GHCR so students pull instead of build,
-use the guarded publish script (safe by default — prints the commands; only
-pushes with `--push`):
+`./lab start` uses the prebuilt **linux/amd64** images from GHCR,
+`ghcr.io/cyberstepsde/ot-lab/<name>:1.0` (public, no login). If they are not on
+the machine yet, it pulls them first (~2 GB, a few minutes), so a fresh
+`git clone` + `./lab start` is all a student needs.
 
 ```bash
-aquavia/publish.sh            # DRY RUN: shows exactly what it would push
-aquavia/publish.sh --push     # build + push amd64 to ghcr.io/cyberstepsde/ot-lab/*
+./lab images            # which images the lab uses
+./lab update            # pull newer prebuilt images and recreate containers
+./lab build             # build everything from source (~20-30 min), use otlab/*:dev
+./lab images ghcr       # back to the prebuilt images
+./lab images local      # use already-built local otlab/*:dev images
 ```
 
-It needs `gh auth login` (or `docker login ghcr.io`), the repo
-`CyberstepsDE/ot-lab` to exist, and **Roman's sign-off** — do not `--push`
-otherwise. Afterwards, run the lab from GHCR with no edits:
+`./lab build` runs `aquavia/build-images.sh` and records the choice in
+`aquavia/.env` (`IMAGE_PREFIX` / `IMAGE_TAG`, which docker compose reads too).
+Use it when GHCR is unreachable, on a non-amd64 machine (e.g. an Apple Silicon
+Mac, to avoid emulation), or after changing an image. Cross-build for amd64:
+`PLATFORM=linux/amd64 aquavia/build-images.sh`.
 
-```bash
-IMAGE_PREFIX=ghcr.io/cyberstepsde/ot-lab/ IMAGE_TAG=1.0 ./lab start
-```
+### Publishing images (maintainers)
 
-(the compose image refs are `${IMAGE_PREFIX:-otlab/}<x>:${IMAGE_TAG:-dev}`.)
+After changing anything under `aquavia/images/` or `aquavia/attacker/`, run the
+**publish images** GitHub Actions workflow (Actions -> publish images -> Run
+workflow, or `gh workflow run publish-images.yml -f tag=1.0`). It builds natively
+on amd64 and pushes `:<tag>` and `:latest` with the repo's own token. Locally
+the same is `aquavia/publish.sh` (dry run) / `aquavia/publish.sh --push` (needs
+`docker login ghcr.io`). A brand-new package starts **private**: make it public
+once in its package settings, or students' pulls fail. CI (`amd64 verify`)
+checks both paths on every push: built from source, and a no-login pull from GHCR.
 
 ## Licenses
 
