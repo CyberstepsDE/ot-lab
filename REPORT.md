@@ -92,8 +92,9 @@ turns it on. Image sizes on disk are larger (PLC 1.4 GB, HMI
 6. **Monitoring:** the Suricata sensor is built (see below); Zeek for OT 7 is not.
 7. **ot2-old-firmware** scenario currently just sets the permissive firewall;
    wiring the devices to flip to older version strings is a small to-do.
-8. **Old dirs** `labs/`, `legacy/`, `attacker/`, `overlays/` (LabShock-based) are
-   left in place, marked deprecated; remove before publishing the public repo.
+8. **Old dirs** `labs/`, `legacy/`, `attacker/`, `overlays/` (LabShock-based) and
+   the old `GUIDE.md` / `PLAN.md` / `Makefile` were removed before the repo went
+   public (still in git history).
 
 ## Bottom line
 

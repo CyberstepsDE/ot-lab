@@ -3,10 +3,13 @@
 A realistic **water-utility OT lab** you run on one laptop with one command, for
 the Cybersteps OT security weeks (Module 4). Built entirely from open-source
 parts — OpenPLC v3 (GPL-3.0, from source), FUXA (MIT, from source) and our own
-Python — with **no third-party pre-packaged images**.
+Python — with **no third-party pre-packaged images**. Our own images are built
+from this repo and published to GHCR (`ghcr.io/cyberstepsde/ot-lab/*`, public,
+linux/amd64); `./lab build` builds them all from source instead.
 
 ```bash
-./lab start      # run the whole plant
+git clone https://github.com/CyberstepsDE/ot-lab.git && cd ot-lab
+./lab start      # first run pulls the prebuilt images (~2 GB), then runs the plant
 ./lab status     # health, ports, and what's wrong if something is down
 ./lab selftest   # verify every scenario
 ```
@@ -44,7 +47,6 @@ scripts. See `aquavia/` for everything.
 | `aquavia/` | **The lab.** compose, `lab.sh`, images, scenarios, attacker scripts. |
 | `lab` | launcher → `aquavia/lab.sh` |
 | `demos/` | per-session demo walkthroughs with commands + screenshots |
-| `labs/`, `legacy/`, `attacker/`, `overlays/` | **Deprecated** — the old LabShock-based lab, kept for reference only, to be removed before the public repo is published. Do not build these. |
 
 Reference solutions (filled scripts, Suricata rules, hardened configs) live in the
 separate **private** repo `CyberstepsDE/ot-lab-solutions`, not here.
