@@ -85,7 +85,8 @@ Prompt 2). Three things make this "maintenance update" an attack:
 3. **Forged HMI feedback** — the motor runs at the real 130 % while the HMI
    registers are fed the operator's setpoint, so the control room sees 50 %.
 
-The instructor key is [`../solutions/ot6/review-findings-key.md`](../solutions/ot6/review-findings-key.md).
+The instructor key (`solutions/ot6/review-findings-key.md`) lives in the private
+[**ot-lab-solutions**](https://github.com/CyberstepsDE/ot-lab-solutions) repo (instructors only).
 
 ## 4. Build the check yourself
 
@@ -99,8 +100,9 @@ the approved hash, and diff on mismatch. Fill the gaps, then:
 ```
 
 Verified on the lab (arm64 / Colima): `OK` on the approved plant (exit 0),
-`CHANGED` with the diff after the update (exit 2). Reference:
-[`../solutions/ot6/check_program_solution.sh`](../solutions/ot6/check_program_solution.sh).
+`CHANGED` with the diff after the update (exit 2). A filled-in reference
+(`solutions/ot6/check_program_solution.sh`) is in the private
+[**ot-lab-solutions**](https://github.com/CyberstepsDE/ot-lab-solutions) repo (instructors only).
 
 ## 5. Fix it with AI — add the missing speed clamp
 
@@ -113,13 +115,12 @@ OT 3 overspeed attack). Ask an AI assistant to fix it:
 > overspeed. Add a clamp so pump 1's commanded speed is limited to 0..100 %,
 > matching how pump 2 is already limited. Change nothing else.
 
-The reference result is
-[`../solutions/ot6/pump_station_v3_clamped.st`](../solutions/ot6/pump_station_v3_clamped.st)
-(v3.1): it replaces `pump1_speed_out := pump1_speed_in;` with a 0..100 clamp.
-Load it and confirm the overspeed is now refused:
+Save the AI's patched program to a file (e.g. `my_clamp.st`): it should replace
+`pump1_speed_out := pump1_speed_in;` with a 0..100 clamp. Load **your** version
+and confirm the overspeed is now refused:
 
 ```bash
-./lab program load solutions/ot6/pump_station_v3_clamped.st "Pump Station v3.1 (clamped)"
+./lab program load my_clamp.st "Pump Station (clamped)"
 # try the overspeed attack again:
 docker exec aquavia-attacker python3 -c "from pymodbus.client import ModbusTcpClient as C; c=C('10.10.1.10'); c.connect(); c.write_register(10,9999,slave=1)"
 ./lab status | grep process
@@ -138,7 +139,8 @@ saw how it is sabotaged (Break it), detected a change (Catch it), and used AI to
 
 ## The limit of a code review (bridge to OT 7)
 
-The stealth variant `solutions/ot6/pump_station_v4_stealth.st` ramps the speed
+A stealth variant of the integrator update (in the private
+[**ot-lab-solutions**](https://github.com/CyberstepsDE/ot-lab-solutions) repo, instructors only) ramps the speed
 up slowly (disguised as "impeller-wear flow compensation") with no magic number
 and no step change, and can slip past a naive AI review. The hash/diff still
 flags that the program changed, and **process monitoring** still catches the

@@ -58,6 +58,5 @@ Restore the clean plant:
 - For the first `bomb_delay` the plant looks normal.
 - After it, `./lab status` shows a normal speed but a climbing motor temperature.
 
-Reference solution (instructors): `solutions/ot6/logic_bomb_solution.st`.
-A stealthier version that ramps slowly and survives a naive AI review:
-`solutions/ot6/pump_station_v4_stealth.st`.
+Reference solution and a stealthier variant are in the private
+**ot-lab-solutions** repo (https://github.com/CyberstepsDE/ot-lab-solutions), instructors only.

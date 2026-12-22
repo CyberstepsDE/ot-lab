@@ -123,7 +123,8 @@ docker run --rm -v "$PWD/captures":/caps -v "$PWD/aquavia/student-rules":/r:ro \
 ## Reference
 
 Instructor solutions with the full reasoning:
-[`../solutions/ot7/reference.rules`](../solutions/ot7/reference.rules) (sids
+`solutions/ot7/reference.rules` (in the private [**ot-lab-solutions**](https://github.com/CyberstepsDE/ot-lab-solutions)
+repo, instructors only; sids
 9100001–9100023). The lab's own always-on rules are
 [`../aquavia/images/suricata/rules/aquavia.rules`](../aquavia/images/suricata/rules/aquavia.rules);
 see the table in [ot3-suricata.md](ot3-suricata.md).

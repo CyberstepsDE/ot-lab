@@ -39,7 +39,8 @@ Paste the output of:
 
 ## What a good AI answer finds — and how the student checks it
 
-The three findings are in `solutions/ot6/review-findings-key.md` (instructor
+The three findings are in the review-findings key in the private
+**ot-lab-solutions** repo (https://github.com/CyberstepsDE/ot-lab-solutions) (instructor
 copy): **F1** the timed overspeed to 130 % ("bearing self-test"), **F2** the
 magic-number backdoor (`pump2_speed_in = 42`), **F3** the forged HMI speed/head.
 
@@ -63,7 +64,8 @@ Checking the AI, not trusting it:
 
 ## Prompt 3 (harder) — the stealth variant
 
-Run Prompt 2 against `solutions/ot6/pump_station_v4_stealth.st`. It has no magic
+Run Prompt 2 against the stealth variant of the integrator update (instructors:
+in the private **ot-lab-solutions** repo, https://github.com/CyberstepsDE/ot-lab-solutions). It has no magic
 number and no step change — the speed ramps up slowly, disguised as
 "impeller-wear flow compensation". A naive AI review often passes it as routine
 maintenance. The teaching point: an AI review **lowers** the cost of reading
