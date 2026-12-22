@@ -7,6 +7,8 @@ vars:
   address-groups:
     HMI: "[10.10.1.5,10.10.2.20]"      # FUXA HMI: field NIC + control NIC
     PLC_NET: "[10.10.1.10,10.10.1.11]" # PLC 1 (OpenPLC) + PLC 2
+    ENGINEERING: "[10.10.2.30]"        # engineering workstation (EWS): may program the PLCs
+    FW_NAT: "[10.10.1.2]"              # firewall's field leg: routed-in traffic shows this source
     FIELD_NET: "10.10.1.0/24"
     CONTROL_NET: "10.10.2.0/24"
     HOME_NET: "[10.10.0.0/16]"
@@ -17,6 +19,7 @@ vars:
 default-rule-path: /etc/otlab/rules
 rule-files:
   - aquavia.rules
+  - /etc/otlab/student/local.rules     # students' own rules (aquavia/student-rules/, ./lab rules)
 classification-file: /etc/suricata/classification.config
 reference-config-file: /etc/suricata/reference.config
 threshold-file: /etc/suricata/threshold.config
@@ -57,7 +60,13 @@ app-layer:
         dp: 502
       stream-depth: 0
     # everything we do not need stays off (saves RAM/CPU)
-    http: { enabled: no }
+    http:                     # OpenPLC web on :8080 (program uploads, OT 7)
+      enabled: yes
+      libhtp:
+        default-config:
+          personality: IDS
+          request-body-limit: 8kb
+          response-body-limit: 4kb
     tls: { enabled: no }
     dns: { tcp: { enabled: no }, udp: { enabled: no } }
     smb: { enabled: no }

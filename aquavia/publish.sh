@@ -19,7 +19,7 @@ REPO="${GHCR_REPO:-ot-lab}"
 TAG="${IMAGE_TAG:-1.0}"
 REG="ghcr.io/${OWNER}/${REPO}"
 PUSH=0; [ "${1:-}" = "--push" ] && PUSH=1
-IMAGES=(plc plc2 devices historian ews firewall hmi attacker suricata)
+IMAGES=(plc plc2 devices historian ews firewall hmi attacker suricata zeek)
 
 run(){ echo "+ $*"; if [ "$PUSH" = 1 ]; then "$@"; fi; }
 # GHCR sometimes answers "denied" on the very first push of a NEW package

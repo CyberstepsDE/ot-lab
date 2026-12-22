@@ -206,6 +206,21 @@ services:
     network_mode: host
     cap_add: [NET_ADMIN, NET_RAW, SYS_NICE]
     mem_limit: 256m
+    volumes:
+      - ./student-rules:/etc/otlab/student:ro   # your own rules (OT 7): ./lab rules
+    restart: unless-stopped
+
+  # ---- Zeek network sensor (OT 7 monitoring) ---------------
+  # OFF by default (profile "zeek"); ./lab scenario ot7-monitor turns it on.
+  # Same trick as Suricata: host network namespace, sniffs the FIELD bridge.
+  # Writes JSON logs (conn, modbus, aquavia_modbus, http, notice): ./lab zeek
+  zeek:
+    image: ${IMAGE_PREFIX:-ghcr.io/cyberstepsde/ot-lab/}zeek:${IMAGE_TAG:-1.0}
+    container_name: aquavia-zeek
+    profiles: [zeek]
+    network_mode: host
+    cap_add: [NET_ADMIN, NET_RAW]
+    mem_limit: 256m
     restart: unless-stopped
 
 volumes:

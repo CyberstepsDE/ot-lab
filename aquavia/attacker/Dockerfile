@@ -9,6 +9,7 @@ FROM python:3.11-slim
 RUN apt-get update -q && apt-get install -y -q --no-install-recommends \
         nmap netcat-openbsd tcpdump net-tools iproute2 arp-scan iputils-ping \
         curl wget iptables libpcap-dev libnetfilter-queue-dev gcc \
+        binwalk squashfs-tools cpio file xxd \
     && rm -rf /var/lib/apt/lists/*
 
 RUN pip3 install --no-cache-dir \

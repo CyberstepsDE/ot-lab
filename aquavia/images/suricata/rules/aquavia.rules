@@ -50,3 +50,18 @@ alert tcp !$HMI any -> $FIELD_NET any (msg:"AQUAVIA OT possible port scan of the
 
 # Connection flood against a PLC's Modbus port (06_dos.py)
 alert tcp any any -> $PLC_NET 502 (msg:"AQUAVIA OT Modbus connection flood against a PLC (DoS)"; flow: to_server; flags:S,12; threshold: type both, track by_src, count 100, seconds 5; metadata: attack_id T0814, attack_name Denial_of_Service; priority:1; sid:9000141; rev:1;)
+
+# --- 5. PLC programming (OT 6 / OT 7) ---------------------------------------
+
+# A new program uploaded to OpenPLC's web IDE (POST /upload-program on :8080)
+# from any host that is not the engineering workstation. Only the EWS
+# (10.10.2.30) should ever program the PLC. 10.10.1.2 is excluded because on
+# the field network EVERY routed-in host has that NAT address; the sensor also
+# watches the IT and DMZ legs (web traffic only), where the real source shows.
+# Your browser on the lab host (localhost:8080) arrives as 10.10.1.1: it is not
+# the EWS either, so it alerts too. Note: ./lab scenario / ./lab program load
+# copy programs in with docker (no network) - only the integrity check sees that.
+alert http ![$ENGINEERING,$FW_NAT] any -> $PLC_NET 8080 (msg:"AQUAVIA OT PLC program upload (OpenPLC web) not from the engineering workstation"; flow: established, to_server; http.method; content:"POST"; http.uri; content:"/upload-program"; endswith; metadata: attack_id T0843, attack_name Program_Download; priority:1; sid:9000151; rev:1;)
+
+# Login to the PLC web IDE with the factory default account (openplc/openplc)
+alert http any any -> $PLC_NET 8080 (msg:"AQUAVIA OT login to PLC web IDE with default credentials (openplc)"; flow: established, to_server; http.method; content:"POST"; http.uri; content:"/login"; http.request_body; content:"username=openplc"; content:"password=openplc"; distance:0; metadata: attack_id T0812, attack_name Default_Credentials; priority:1; sid:9000152; rev:1;)

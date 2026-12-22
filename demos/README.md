@@ -20,6 +20,13 @@ the canonical demo reference. Run each from a clean plant (`./lab start`, or
 | OT 3 | Modbus denial of service | [ot3-dos.md](ot3-dos.md) |
 | OT 3/7 | Catch the rogue write with Suricata | [ot3-suricata.md](ot3-suricata.md) |
 | OT 4 | Stuxnet-style: HMI normal, pump runs hot | [ot4-stuxnet.md](ot4-stuxnet.md) |
+| OT 6 | Read it: the PLC program that runs the plant | [ot6-read-it.md](ot6-read-it.md) |
+| OT 6 | Analyse an unknown firmware (unpack + diff) | [ot6-firmware.md](ot6-firmware.md) |
+| OT 6 | Break it: a PLC logic bomb disguised as an update | [ot6-break-it.md](ot6-break-it.md) |
+| OT 6 | Catch it: detect a changed PLC program (hash + diff) | [ot6-catch-it.md](ot6-catch-it.md) |
+| OT 7 | Baseline: what normal plant traffic looks like | [ot7-baseline.md](ot7-baseline.md) |
+| OT 7 | Read the attacks in the sensor logs | [ot7-read-the-attacks.md](ot7-read-the-attacks.md) |
+| OT 7 | Detect: write your own Suricata rules | [ot7-detect.md](ot7-detect.md) |
 
 Screenshots live in `img/`. All commands verified on arm64 / Colima,
 scenario `default`, 2026-12-20. Units across the lab: pressure in **mbar**, flow
