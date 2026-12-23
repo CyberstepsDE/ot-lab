@@ -1,0 +1,6 @@
+NAME="AquaOS"
+PRETTY_NAME="AquaOS 2.4 (Aquavia field device)"
+VERSION="2.4.1"
+ID=aquaos
+HOME_URL="https://aquavia.example/devices"
+BUILD_ID="aquaos-2.4.1-20250118"

@@ -1,0 +1,17 @@
+#!/bin/sh
+# AquaOS system start-up (AQ-FD200). Runs at boot.
+/bin/mount -t proc proc /proc
+/bin/mount -t sysfs sys /sys
+/sbin/syslogd
+echo "AquaOS 2.4.1 starting on $(hostname)"
+
+# bring up the field interface and the web status page
+/sbin/ifup eth0
+/usr/sbin/httpd -h /www -p 80
+
+# remote management: telnet is DISABLED by policy (see /etc/config/device.conf)
+if [ "$(/bin/grep -c '^telnet_enabled=1' /etc/config/device.conf)" = "1" ]; then
+    /usr/sbin/telnetd -l /bin/login -p 23
+fi
+
+echo "AquaOS up"

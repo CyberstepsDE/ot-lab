@@ -66,16 +66,54 @@ Switch the plant into the state a demo or exercise needs:
 | `ot3-insider` | attaches the attacker to the **field** network (for MITM) |
 | `ot3-hardened` / `ot8-blue` | speed **interlock** in the PLC + **segmented** firewall |
 | `stuxnet` / `ot4` | tampered PLC program: HMI shows normal, motor overheats |
-| `ot6-integrator-update` | loads an "integrator update" with a hidden change to review |
-| `ot7-monitor` | turns on the **Suricata IDS sensor** (plant unchanged); `ot3-hardened` turns it on too |
+| `ot6-approved` | PLC 1 runs the **approved** program `pump_station_v3.st` (`./lab program hash` = MATCH) |
+| `ot6-integrator-update [delay]` | loads the integrator update `pump_station_v4.st`: looks fine, then after `delay` (default `3m`; e.g. `1m`, `90s`) its "bearing self-test" overspeeds pump 1 to 130 % while the HMI keeps showing the setpoint |
+| `ot7-monitor` | turns on the **Suricata IDS sensor** and the **Zeek sensor** (plant unchanged); `ot3-hardened` turns Suricata on too |
 
 Read the IDS sensor's alerts with `./lab alerts` (`-f` to follow, `json`, `clear`);
 see [demos/ot3-suricata.md](../demos/ot3-suricata.md).
 
+### OT 6: program integrity
+
+```bash
+./lab program export          # copy PLC 1's running program to exports/ (+ sha256)
+./lab program hash            # sha256 running vs approved v3: MATCH / MISMATCH
+./lab program diff            # unified diff approved -> running
+./lab program load <file.st>  # compile + run any ST file on PLC 1 (e.g. your logic bomb)
+./lab program approved        # load the approved v3 again
+```
+
+```bash
+./lab firmware list                   # the lab firmware images (clean / update)
+./lab firmware unpack <clean|update>  # file + binwalk + unsquashfs + strings
+./lab firmware compare clean update   # what changed between two images (finds the backdoor)
+```
+
+Programs live in the engineering workstation project
+`images/ews/projects/aquavia_pumpstation/`: `programs/pump_station_v3.st`
+(approved), `backups/pump_station_v2.st`, `incoming/pump_station_v4.st`
+(integrator update). Demos: `demos/ot6-*.md`.
+
+### OT 7: watching the plant
+
+```bash
+./lab scenario ot7-monitor    # Suricata + Zeek on
+./lab baseline [minutes]      # capture normal field traffic, summarise talkers / FCs / registers
+./lab capture-field 60 x.pcap # capture the field bridge (run an attack meanwhile)
+./lab baseline --compare x.pcap <baseline.pcap>   # only what is NEW vs the baseline
+./lab replay <attack>         # recon | stop | overspeed | replay | mitm [s] | upload [file] | dos | all
+./lab alerts                  # Suricata
+./lab zeek [aquavia|modbus|conn|http|notice] [N|-f|raw]
+./lab rules                   # reload aquavia/student-rules/local.rules (your own rules)
+```
+
+Demos: `demos/ot7-*.md`.
+
 Check that every scenario still works (good for a TA checking a laptop):
 
 ```bash
-./lab selftest
+./lab selftest            # everything (~6 min)
+./lab selftest ot6-ot7    # only the OT 6 / OT 7 checks (~2 min, no attack traffic)
 ```
 
 ## Attack scripts
@@ -83,7 +121,8 @@ Check that every scenario still works (good for a TA checking a laptop):
 On the attacker (`/attacker/scripts`): `01_recon.py` (read the whole plant, no
 login), `02_stop_pumps.py`, `03_overspeed.py`, `04_replay.py`, `05_mitm.py`
 (ARP + Modbus man-in-the-middle, run under `ot3-insider`), `06_dos.py`,
-`08_openplc_takeover.py`. Some are complete (demos); some have gaps for students.
+`08_openplc_takeover.py` (legacy), `09_program_upload.py` (upload + run an ST
+program via the OpenPLC web IDE, lab PLC only). Some are complete (demos); some have gaps for students.
 
 ## Troubleshooting
 

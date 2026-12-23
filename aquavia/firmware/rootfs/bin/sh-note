@@ -1,0 +1,3 @@
+#!/bin/sh
+# placeholder busybox applet shim (lab firmware)
+echo "AQ-FD200 shell"

@@ -1,0 +1,10 @@
+# ======================================================================
+# YOUR Suricata rules (OT 7). This file is loaded next to aquavia.rules.
+# Edit it, then reload the sensor and check it parsed:
+#     ./lab rules            (restarts the sensor, shows errors + counts)
+#     ./lab replay <attack>  (re-run an attack)  ->  ./lab alerts
+# Use sids 9100001-9199999 so they never clash with the lab's (9000xxx).
+# Variables you can use: $HMI $PLC_NET $FIELD_NET $CONTROL_NET $ENGINEERING $FW_NAT
+# Reminder: Suricata numbers Modbus registers from 1 (on-wire HR 10 = address 11).
+# ======================================================================
+
